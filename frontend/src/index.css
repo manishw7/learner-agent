@@ -1,0 +1,83 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root,
+:root[data-theme='dark'] {
+  --bg: 150 8% 6%;
+  --surface: 150 7% 9%;
+  --surface-2: 150 6% 13%;
+  --border: 150 6% 18%;
+  --ink: 40 20% 92%;
+  --muted: 40 6% 58%;
+  --accent: 144 58% 73%;
+  --accent-ink: 150 30% 8%;
+  --accent-soft: 144 30% 16%;
+  --danger: 4 68% 62%;
+  --warning: 38 90% 62%;
+  --success: 144 50% 58%;
+  --shadow: 150 20% 2%;
+}
+
+:root[data-theme='light'] {
+  --bg: 42 30% 97%;
+  --surface: 40 33% 99%;
+  --surface-2: 42 22% 94%;
+  --border: 40 12% 85%;
+  --ink: 150 12% 12%;
+  --muted: 150 5% 40%;
+  --accent: 150 55% 26%;
+  --accent-ink: 40 33% 98%;
+  --accent-soft: 146 30% 88%;
+  --danger: 4 62% 45%;
+  --warning: 32 80% 38%;
+  --success: 150 55% 30%;
+  --shadow: 150 15% 30%;
+}
+
+@layer base {
+  * { @apply border-border; }
+  html { height: 100%; }
+  body {
+    @apply bg-bg text-ink font-sans antialiased;
+    font-feature-settings: 'ss01' on, 'cv01' on;
+    min-height: 100%;
+  }
+  ::selection { background: hsl(var(--accent) / 0.28); }
+  :focus-visible { outline: 2px solid hsl(var(--accent) / 0.7); outline-offset: 2px; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: hsl(var(--border)); border-radius: 8px; border: 3px solid transparent; background-clip: content-box; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  input, textarea, select, button { font: inherit; }
+}
+
+@layer components {
+  .markdown {
+    @apply text-[15px] leading-7 text-ink;
+  }
+  .markdown h1, .markdown h2, .markdown h3, .markdown h4 {
+    @apply font-display font-semibold text-ink mt-6 mb-2 leading-tight;
+  }
+  .markdown h1 { @apply text-2xl; }
+  .markdown h2 { @apply text-xl; }
+  .markdown h3 { @apply text-lg; }
+  .markdown p { @apply my-3; }
+  .markdown ul { @apply my-3 list-disc pl-6 space-y-1; }
+  .markdown ol { @apply my-3 list-decimal pl-6 space-y-1; }
+  .markdown code { @apply rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[0.85em]; }
+  .markdown pre { @apply my-4 overflow-x-auto rounded-xl border border-border bg-surface-2 p-4; }
+  .markdown pre code { @apply bg-transparent p-0 text-[13px] leading-6; }
+  .markdown blockquote { @apply my-4 border-l-2 border-accent/50 pl-4 text-muted; }
+  .markdown hr { @apply my-6 border-border; }
+  .markdown a { @apply text-accent underline underline-offset-2; }
+  .markdown strong { @apply font-semibold text-ink; }
+  .markdown table { @apply my-4 w-full border-collapse text-sm; }
+  .markdown th, .markdown td { @apply border border-border px-3 py-1.5 text-left; }
+}
+
+@layer utilities {
+  .text-balance { text-wrap: balance; }
+  .scrollbar-thin { scrollbar-width: thin; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .no-scrollbar { scrollbar-width: none; }
+}
