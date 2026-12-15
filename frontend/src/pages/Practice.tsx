@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom'
 import { CheckCircle2, Code2, Dumbbell, Play, Plus, Sparkles, XCircle } from 'lucide-react'
 import { api } from '../lib/api'
 import { useApp } from '../context/AppContext'
-import type { Attempt, Exercise } from '../lib/types'
+import type { AssessmentSpec, Attempt, Exercise } from '../lib/types'
 import { PageHeader, SectionHeading } from '../components/ui/Page'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -23,6 +23,7 @@ interface AttemptResult {
   mistake_id: number | null
   xp_awarded: number
   independent: boolean
+  assessment?: AssessmentSpec | null
 }
 
 interface SandboxResult {
@@ -199,6 +200,23 @@ export default function Practice() {
               <div className="mt-3">
                 <Markdown content={exercise.prompt} />
               </div>
+
+              {exercise.assessment && (
+                <div className="mt-3 rounded-xl border border-border bg-surface-2/30 p-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">Assessment framework</p>
+                    <Badge tone={exercise.assessment.official ? 'success' : 'outline'}>{exercise.assessment.label}</Badge>
+                    {!exercise.assessment.official && <Badge tone="warning">AI-estimated, not official</Badge>}
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {exercise.assessment.criteria.map((criterion) => (
+                      <span key={criterion.id} title={criterion.description}><Badge>{criterion.label}</Badge></span>
+                    ))}
+                  </div>
+                  {exercise.assessment.disclaimer && <p className="mt-2 text-[10px] leading-4 text-muted">{exercise.assessment.disclaimer}</p>}
+                  {exercise.calibration_warning && <p className="mt-1 text-[10px] leading-4 text-warning">Calibration warning: {exercise.calibration_warning}</p>}
+                </div>
+              )}
 
               <div className="mt-4 space-y-3">
                 <Field label={isCode ? 'Your code' : 'Your answer'} hint={isCode ? 'Write the function/script the prompt asks for. The hidden tests run on submit.' : 'Attempt it before asking for help. Your hint level is recorded.'}>

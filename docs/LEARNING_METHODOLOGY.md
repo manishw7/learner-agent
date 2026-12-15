@@ -75,6 +75,27 @@ Four things are displayed separately and never conflated:
 
 Mastery is an estimate. Completing lessons never marks a concept mastered. Calibration compares confidence with observed success and flags overconfidence.
 
+## Reasoning modes
+
+Two explicit modes control Qwen's hidden reasoning:
+
+- **Fast** disables hidden thinking. Use it for routine dialogue, corrections, short explanations, flashcards and straightforward exercises.
+- **Deep** enables hidden thinking and a larger effective output budget. Use it for hard derivations, curriculum planning, complex diagnostic interpretation and paper analysis.
+
+The default is a global setting; the teaching room can override it per message. The UI recommends Deep for First Principles, Research and Exam modes without ever switching silently. Because hidden reasoning consumes the output budget, Deep is slower and can still exhaust it on very hard prompts; the app then shows an explicit fallback instead of an empty answer.
+
+## Subject assessment framework
+
+`services/assessments/` holds one module per subject, each providing an `AssessmentSpec`: criteria, verifier type (`numeric`, `code`, `rubric`), whether it is an official assessment, a disclaimer and optional level metadata.
+
+- **IELTS** – four writing criteria plus fluency, always labelled AI-estimated and never an official examiner score.
+- **GRE** – quantitative items are validated for an exact numeric answer and matching options; unverifiable items are flagged.
+- **German** – CEFR levels A1–C2 with communicative criteria.
+- **Mathematics** – exact Python verification plus method/communication criteria.
+- **Machine Learning** – correctness, mechanism, application and limitations.
+
+Practice generation and grading consume the spec generically. Adding a subject is one module plus a registry entry; no grading code needs to change.
+
 ## Planning
 
 The daily planner is deterministic Python. It prioritises overdue/due reviews, unresolved mistakes, the next unfinished lesson, missing diagnostics/curricula, first practice, and independent assessment when estimated mastery is high but unverified. It allocates your stated minutes greedily and explains each recommendation. Plans are recalculated when opened; the app does not pretend to work while closed.

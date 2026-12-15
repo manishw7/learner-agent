@@ -5,8 +5,9 @@ codebase: if Ollama is unavailable the caller gets an explicit error.
 """
 from __future__ import annotations
 
+import json
 import sqlite3
-from typing import Any
+from typing import Any, Iterator
 
 import httpx
 
@@ -80,23 +81,29 @@ def status(conn: sqlite3.Connection) -> dict[str, Any]:
     return result
 
 
-def chat(
+def _resolve_think(conn: sqlite3.Connection, think: bool | None) -> bool:
+    if think is None:
+        return (get_setting(conn, "reasoning_mode", "fast") or "fast") == "deep"
+    return bool(think)
+
+
+def _chat_payload(
     conn: sqlite3.Connection,
     messages: list[dict[str, Any]],
     *,
-    tools: list[dict[str, Any]] | None = None,
-    format: dict[str, Any] | str | None = None,
-    model: str | None = None,
-    temperature: float | None = None,
-    num_ctx: int | None = None,
-    num_predict: int | None = None,
-    think: bool = False,
+    tools: list[dict[str, Any]] | None,
+    format: dict[str, Any] | str | None,
+    model: str | None,
+    temperature: float | None,
+    num_ctx: int | None,
+    num_predict: int | None,
+    think: bool | None,
+    stream: bool,
 ) -> dict[str, Any]:
-    url = base_url(conn)
     payload: dict[str, Any] = {
         "model": model or chat_model(conn),
         "messages": messages,
-        "stream": False,
+        "stream": stream,
         "options": {},
     }
     if tools:
@@ -110,11 +117,34 @@ def chat(
     payload["options"]["num_ctx"] = ctx
     if num_predict:
         payload["options"]["num_predict"] = num_predict
-    # Qwen 3.5 can spend most of its output budget on hidden reasoning. The
-    # teacher needs visible answers; reasoning is opt-in. Older Ollama builds
-    # that reject the field are handled by the retry below.
-    payload["think"] = bool(think)
+    # Two explicit reasoning modes. Fast disables Qwen's hidden thinking for
+    # latency; deep enables it for hard reasoning. Hidden reasoning counts
+    # against num_predict, so deep gets a larger effective output budget.
+    resolved_think = _resolve_think(conn, think)
+    if resolved_think and num_predict:
+        num_predict = min(int(num_predict * 1.8) + 400, 6000)
+        payload["options"]["num_predict"] = num_predict
+    payload["think"] = resolved_think
+    return payload
 
+
+def chat(
+    conn: sqlite3.Connection,
+    messages: list[dict[str, Any]],
+    *,
+    tools: list[dict[str, Any]] | None = None,
+    format: dict[str, Any] | str | None = None,
+    model: str | None = None,
+    temperature: float | None = None,
+    num_ctx: int | None = None,
+    num_predict: int | None = None,
+    think: bool | None = None,
+) -> dict[str, Any]:
+    url = base_url(conn)
+    payload = _chat_payload(
+        conn, messages, tools=tools, format=format, model=model, temperature=temperature,
+        num_ctx=num_ctx, num_predict=num_predict, think=think, stream=False,
+    )
     try:
         with httpx.Client(timeout=_timeout()) as client:
             response = client.post(f"{url}/api/chat", json=payload)
@@ -139,6 +169,57 @@ def chat(
             "total_duration": data.get("total_duration"),
         },
     }
+
+
+def chat_stream(
+    conn: sqlite3.Connection,
+    messages: list[dict[str, Any]],
+    *,
+    tools: list[dict[str, Any]] | None = None,
+    format: dict[str, Any] | str | None = None,
+    model: str | None = None,
+    temperature: float | None = None,
+    num_ctx: int | None = None,
+    num_predict: int | None = None,
+    think: bool | None = None,
+) -> Iterator[dict[str, Any]]:
+    """Yield content deltas and the final tool calls from Ollama's stream.
+
+    Closing this generator closes the HTTP stream, which cancels the model
+    request. That is what makes UI cancellation safe.
+    """
+    url = base_url(conn)
+    payload = _chat_payload(
+        conn, messages, tools=tools, format=format, model=model, temperature=temperature,
+        num_ctx=num_ctx, num_predict=num_predict, think=think, stream=True,
+    )
+    try:
+        with httpx.Client(timeout=_timeout()) as client:
+            for attempt in range(2):
+                with client.stream("POST", f"{url}/api/chat", json=payload) as response:
+                    if response.status_code >= 400:
+                        body = response.read().decode("utf-8", errors="replace")[:400]
+                        if attempt == 0 and "think" in payload and response.status_code == 400:
+                            payload.pop("think", None)
+                            continue
+                        raise OllamaError(f"Ollama returned {response.status_code}: {body}")
+                    for line in response.iter_lines():
+                        if not line.strip():
+                            continue
+                        try:
+                            data = json.loads(line)
+                        except json.JSONDecodeError:
+                            continue
+                        message = data.get("message") or {}
+                        yield {
+                            "content": message.get("content") or "",
+                            "tool_calls": message.get("tool_calls") or [],
+                            "done": bool(data.get("done")),
+                            "thinking": message.get("thinking"),
+                        }
+                    return
+    except httpx.HTTPError as exc:
+        raise OllamaUnavailable(f"Ollama is not reachable: {exc}") from exc
 
 
 def embed(conn: sqlite3.Connection, texts: list[str], model: str | None = None) -> list[list[float]]:

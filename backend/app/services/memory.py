@@ -199,24 +199,28 @@ def search(
     query_vectors = embeddings.embed_texts(conn, [query])
     if query_vectors:
         query_vector = query_vectors[0]
+        from .embeddings import _from_blob
+        from . import ollama
+
+        current_model = ollama.embedding_model(conn)
         stored: dict[int, list[float]] = {}
         for pid in ([None] + project_ids):
             if pid is None:
                 global_rows = conn.execute(
-                    "SELECT owner_id, vector FROM embeddings WHERE owner_type='memory' AND project_id IS NULL"
+                    "SELECT owner_id, vector FROM embeddings WHERE owner_type='memory' AND project_id IS NULL AND model = ?",
+                    (current_model,),
                 ).fetchall()
-                from .embeddings import _from_blob
                 for row in global_rows:
                     stored[int(row["owner_id"])] = _from_blob(row["vector"])
             else:
-                stored.update(embeddings.vectors_for_project(conn, "memory", pid))
-        from .embeddings import _from_blob  # local import keeps module surface small
+                stored.update(embeddings.vectors_for_project(conn, "memory", pid, model=current_model))
         for memory_id in candidates:
             if memory_id in stored:
                 vector_scores[memory_id] = max(0.0, embeddings.cosine(query_vector, stored[memory_id]))
 
     max_fts = max(fts_scores.values(), default=0.0) or 1.0
     ranked: list[dict[str, Any]] = []
+    linked_ids = set(linked_project_ids(conn, project_id)) if (project_id is not None and include_links) else set()
     for memory_id, memory in candidates.items():
         fts = fts_scores.get(memory_id, 0.0) / max_fts
         vector = vector_scores.get(memory_id, 0.0)
@@ -228,7 +232,29 @@ def search(
         if score < min_score:
             continue
         match = "hybrid" if fts and vector else ("keyword" if fts else "semantic")
-        ranked.append({**memory, "score": round(score, 4), "match": match})
+        if memory["project_id"] == project_id:
+            scope = "project"
+        elif memory["project_id"] in linked_ids:
+            scope = "linked_project"
+        elif memory["project_id"] is None:
+            scope = "global_learner"
+        else:
+            scope = "other_project"
+        ranked.append({
+            **memory,
+            "score": round(score, 4),
+            "match": match,
+            "explain": {
+                "fts": round(fts, 4),
+                "vector": round(vector, 4),
+                "recency": round(recency, 4),
+                "importance": round(importance, 4),
+                "weights": {"fts": 0.45, "vector": 0.40, "recency": 0.10, "importance": 0.05},
+                "project_scope": scope,
+                "match": match,
+                "score": round(score, 4),
+            },
+        })
     ranked.sort(key=lambda item: item["score"], reverse=True)
     top = ranked[:limit]
     if top:

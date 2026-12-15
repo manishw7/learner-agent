@@ -9,8 +9,9 @@ It runs entirely on your machine. Inference is local (Ollama + Qwen 3.5 9B), dat
 - **Multiple learning projects** with isolated curricula, memories, mistakes and review queues. German, IELTS, GRE, deep learning, programming, research reading, communication: any subject you define.
 - **Diagnostic first.** Cold-start questions preserve your original answers and confidence, then produce a weakness profile before any syllabus exists.
 - **Personalised roadmap.** Qwen proposes modules and lessons from your objective and diagnostic; Python validates and stores them. The roadmap is editable.
-- **Socratic teaching room** with nine real behavioural modes and four progressive hint levels.
-- **Practice engine**: quizzes, math with exact Python checking, coding in a sandbox, language dialogues, IELTS/GRE tasks, case studies, interviews, teach-back and more.
+- **Socratic teaching room** with nine real behavioural modes, four progressive hint levels, token streaming with cancellation, and visible tool activity.
+- **Fast and Deep reasoning modes**, switchable globally or per teaching message, with an honest benchmark of the trade-off.
+- **Practice engine**: quizzes, math with exact Python checking, coding in a sandbox, language dialogues, IELTS/GRE tasks, case studies, interviews, teach-back and more, with a pluggable subject-assessment framework.
 - **Persistent memory in six layers** with project isolation, hybrid FTS5 + EmbeddingGemma retrieval, and full user control (view, edit, export, delete).
 - **Mistake journal** that keeps your wrong answer, the correction and the retest, and surfaces recurring patterns.
 - **FSRS-6 spaced repetition** scheduled by Python, with daily review queues and portable exports.
@@ -18,6 +19,7 @@ It runs entirely on your machine. Inference is local (Ollama + Qwen 3.5 9B), dat
 - **Decision simulations** that withhold the outcome until you commit to a decision, a prediction, risks and missing information.
 - **Analytics** that never conflate self-reported confidence, observed accuracy, AI-estimated mastery and independently verified performance.
 - **Gamification** for real learning events: reviews, independent practice, corrected mistakes, assessments.
+- **Complete local backups**: SQLite snapshot + uploaded documents + manifest with SHA-256 checksums, verified restore, rotation.
 
 ## Requirements
 
@@ -62,10 +64,18 @@ For frontend development with hot reload:
 ## Tests
 
 ```bash
-cd backend && ../.venv/bin/python -m pytest -q     # offline, deterministic suite
+cd backend && ../.venv/bin/python -m pytest -q          # 70 offline backend tests
+cd frontend && npx playwright test                      # 16 browser journeys (Chrome, stub model)
+PYTHONPATH=backend ./.venv/bin/python -m evals.run_evals --offline   # deterministic teaching evals
 ```
 
-A live model check (slow, needs Qwen running):
+Live model evaluation (slow, needs Qwen running):
+
+```bash
+PYTHONPATH=backend ./.venv/bin/python -m evals.run_evals --mode both --report docs/EVALUATION_REPORT.md
+```
+
+A live integration check:
 
 ```bash
 PYTHONPATH=backend ./.venv/bin/python backend/tests/live_llm_check.py
@@ -100,8 +110,10 @@ start.sh / stop.sh  daily run scripts
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
 - [Backup and restore](docs/BACKUP_RESTORE.md)
 - [Learning methodology](docs/LEARNING_METHODOLOGY.md)
+- [Teaching-quality evaluation](docs/EVALUATION.md)
+- [Measured performance](docs/PERFORMANCE.md)
 - [Known limitations](docs/KNOWN_LIMITATIONS.md)
 
 ## Status
 
-A functional first prototype. AI-dependent features degrade with explicit errors when Ollama is offline; deterministic features (reviews, scheduling, analytics, planning, search over text, backup) keep working. See [known limitations](docs/KNOWN_LIMITATIONS.md) for the honest gaps.
+A functional second-iteration prototype: reliable local backups, a hardened sandbox, streaming with cancellation, a teaching-quality evaluation harness, and automated browser journeys. AI-dependent features degrade with explicit errors when Ollama is offline; deterministic features (reviews, scheduling, analytics, planning, text search, backup) keep working. See [known limitations](docs/KNOWN_LIMITATIONS.md) for the honest gaps.

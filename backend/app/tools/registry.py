@@ -69,6 +69,31 @@ class ToolRegistry:
             })
         return tools
 
+    def _log(
+        self,
+        conn: sqlite3.Connection,
+        project_id: int | None,
+        name: str,
+        raw_args: Any,
+        status: str,
+        result: Any,
+        duration_ms: int,
+        error: str | None = None,
+    ) -> None:
+        try:
+            conn.execute(
+                "INSERT INTO tool_logs(project_id, tool_name, args, status, result_summary, duration_ms, error, created_at) "
+                "VALUES(?,?,?,?,?,?,?,?)",
+                (
+                    project_id, name, json_dumps(raw_args)[:2000], status,
+                    json_dumps(result)[:800] if not isinstance(result, str) else result[:800],
+                    duration_ms, error, now_iso(),
+                ),
+            )
+            conn.commit()
+        except sqlite3.Error:
+            pass
+
     def execute(
         self,
         name: str,
@@ -77,22 +102,33 @@ class ToolRegistry:
         conn: sqlite3.Connection,
         project_id: int | None = None,
     ) -> dict[str, Any]:
+        started = time.monotonic()
         spec = self._specs.get(name)
         if not spec:
-            return {"ok": False, "error": f"Unknown tool: {name}"}
+            result = {"ok": False, "error": f"Unknown tool: {name}"}
+            self._log(conn, project_id, name, raw_args, "rejected", result, 0, result["error"])
+            return result
         if isinstance(raw_args, str):
             try:
                 raw_args = json.loads(raw_args or "{}")
             except json.JSONDecodeError:
-                return {"ok": False, "error": "Tool arguments were not valid JSON"}
+                result = {"ok": False, "error": "Tool arguments were not valid JSON"}
+                self._log(conn, project_id, name, raw_args, "rejected", result,
+                          int((time.monotonic() - started) * 1000), result["error"])
+                return result
         if not isinstance(raw_args, dict):
-            return {"ok": False, "error": "Tool arguments must be an object"}
+            result = {"ok": False, "error": "Tool arguments must be an object"}
+            self._log(conn, project_id, name, str(raw_args), "rejected", result,
+                      int((time.monotonic() - started) * 1000), result["error"])
+            return result
         try:
             args = spec.input_model.model_validate(raw_args)
         except ValidationError as exc:
-            return {"ok": False, "error": "Invalid arguments", "details": exc.errors(include_url=False)}
+            result = {"ok": False, "error": "Invalid arguments", "details": exc.errors(include_url=False)}
+            self._log(conn, project_id, name, raw_args, "rejected", {"error": "Invalid arguments"},
+                      int((time.monotonic() - started) * 1000), "Invalid arguments")
+            return result
 
-        started = time.monotonic()
         status = "ok"
         error: str | None = None
         try:
@@ -104,18 +140,7 @@ class ToolRegistry:
             error = f"{type(exc).__name__}: {exc}"
             result = {"ok": False, "error": error}
         duration_ms = int((time.monotonic() - started) * 1000)
-        try:
-            conn.execute(
-                "INSERT INTO tool_logs(project_id, tool_name, args, status, result_summary, duration_ms, error, created_at) "
-                "VALUES(?,?,?,?,?,?,?,?)",
-                (
-                    project_id, name, json_dumps(raw_args)[:2000], status,
-                    json_dumps(result)[:800], duration_ms, error, now_iso(),
-                ),
-            )
-            conn.commit()
-        except sqlite3.Error:
-            pass
+        self._log(conn, project_id, name, raw_args, status, result, duration_ms, error)
         return result
 
 

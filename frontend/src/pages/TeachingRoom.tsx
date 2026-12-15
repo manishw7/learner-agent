@@ -10,7 +10,7 @@ import {
   User,
   Wand2,
 } from 'lucide-react'
-import { api } from '../lib/api'
+import { api, streamChat } from '../lib/api'
 import { useApp } from '../context/AppContext'
 import type { Message, Session, TeachingMode } from '../lib/types'
 import { PageHeader } from '../components/ui/Page'
@@ -51,6 +51,10 @@ export default function TeachingRoom() {
   const [draft, setDraft] = useState('')
   const [hint, setHint] = useState(0)
   const [sending, setSending] = useState(false)
+  const [toolActivity, setToolActivity] = useState<{ name: string; state: 'running' | 'done'; ok?: boolean }[]>([])
+  const [reasoning, setReasoning] = useState<'fast' | 'deep'>('fast')
+  const [streamingId, setStreamingId] = useState<number | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
   const [ending, setEnding] = useState(false)
   const [newOpen, setNewOpen] = useState(false)
   const [newMode, setNewMode] = useState('socratic')
@@ -68,6 +72,9 @@ export default function TeachingRoom() {
 
   useEffect(() => {
     api.get<{ modes: TeachingMode[] }>('/teaching/modes').then((data) => setModes(data.modes)).catch(() => undefined)
+    api.get<{ settings: Record<string, string> }>('/settings')
+      .then((data) => setReasoning(data.settings.reasoning_mode === 'deep' ? 'deep' : 'fast'))
+      .catch(() => undefined)
     loadSessions()
     api.get<{ curriculum: { modules: { title: string; lessons: { id: number; title: string }[] }[] } | null }>(`/projects/${id}/curriculum`)
       .then((data) => {
@@ -124,35 +131,98 @@ export default function TeachingRoom() {
   const send = async () => {
     if (!session || !draft.trim() || sending || session.ended_at) return
     const text = draft.trim()
+    const sessionId = session.id
     setDraft('')
     setSending(true)
+    setToolActivity([])
+    setError(null)
+    const controller = new AbortController()
+    abortRef.current = controller
+    const optimisticId = -Date.now()
+    const placeholderId = optimisticId - 1
+    setStreamingId(placeholderId)
+
     const optimistic: Message = {
-      id: -Date.now(), session_id: session.id, project_id: session.project_id, role: 'user',
+      id: optimisticId, session_id: sessionId, project_id: session.project_id, role: 'user',
       content: text, meta: {}, created_at: new Date().toISOString(),
     }
-    setSession({ ...session, messages: [...(session.messages ?? []), optimistic] })
+    const placeholder: Message = {
+      id: placeholderId, session_id: sessionId, project_id: session.project_id, role: 'assistant',
+      content: '', meta: {}, created_at: new Date().toISOString(),
+    }
+    setSession((previous) => previous ? { ...previous, messages: [...(previous.messages ?? []), optimistic, placeholder] } : previous)
+    const patch = (fn: (messages: Message[]) => Message[]) =>
+      setSession((previous) => previous ? { ...previous, messages: fn(previous.messages ?? []) } : previous)
+
     try {
-      const result = await api.post<{ message: Message; tool_calls: { name: string }[]; user_message_id: number }>(
-        `/sessions/${session.id}/messages`, { content: text, hint_level: hint },
+      await streamChat(
+        `/sessions/${sessionId}/messages/stream`,
+        { content: text, hint_level: hint, reasoning_mode: reasoning },
+        (event) => {
+          if (event.type === 'meta') {
+            const userId = Number(event.user_message_id)
+            patch((messages) => messages.map((message) => message.id === optimisticId ? { ...message, id: userId } : message))
+          } else if (event.type === 'token') {
+            const token = String(event.text ?? '')
+            patch((messages) => messages.map((message) => message.id === placeholderId ? { ...message, content: message.content + token } : message))
+          } else if (event.type === 'tool_start') {
+            setToolActivity((previous) => [...previous, { name: String(event.name), state: 'running' }])
+          } else if (event.type === 'tool_result') {
+            setToolActivity((previous) => previous.map((entry, index) =>
+              index === previous.length - 1 && entry.name === event.name
+                ? { ...entry, state: 'done', ok: Boolean(event.ok) }
+                : entry,
+            ))
+          } else if (event.type === 'done') {
+            const messageId = Number(event.message_id)
+            patch((messages) => messages.map((message) => message.id === placeholderId
+              ? { ...message, id: messageId, meta: { hint_level: event.hint_level, tool_calls: event.tool_calls } }
+              : message))
+            setStreamingId(null)
+          } else if (event.type === 'error') {
+            setError(String(event.message ?? 'The teacher stopped unexpectedly'))
+          }
+        },
+        controller.signal,
       )
-      setSession((previous) => previous ? {
-        ...previous,
-        messages: [
-          ...(previous.messages ?? []).filter((message) => message.id !== optimistic.id),
-          { ...optimistic, id: result.user_message_id },
-          normalizeMessage(result.message),
-        ],
-      } : previous)
       loadSessions()
     } catch (err) {
-      setDraft(text)
-      toast('The teacher could not answer', { description: err instanceof Error ? err.message : undefined, tone: 'error' })
-      setSession((previous) => previous ? { ...previous, messages: (previous.messages ?? []).filter((message) => message.id !== optimistic.id) } : previous)
+      if ((err as Error).name === 'AbortError') {
+        // The worker persists the partial answer shortly after cancellation.
+        // Poll briefly so the UI reflects exactly what the database holds.
+        void (async () => {
+          for (let attempt = 0; attempt < 12; attempt += 1) {
+            await new Promise((resolve) => setTimeout(resolve, 450))
+            try {
+              const data = await api.get<{ session: Session }>(`/sessions/${sessionId}`)
+              const messages = (data.session.messages ?? []).map(normalizeMessage)
+              const hasAssistant = messages.some((message) => {
+                const meta = message.meta as Record<string, unknown>
+                return message.role === 'assistant' && (meta.cancelled === true || message.content.length > 0)
+              })
+              if (hasAssistant || attempt === 11) {
+                setSession({ ...data.session, messages })
+                return
+              }
+            } catch {
+              // server still settling; retry
+            }
+          }
+        })()
+      } else {
+        setDraft(text)
+        toast('The teacher could not answer', { description: err instanceof Error ? err.message : undefined, tone: 'error' })
+        patch((messages) => messages.filter((message) => message.id !== placeholderId && message.id !== optimisticId))
+      }
     } finally {
       setSending(false)
+      setStreamingId(null)
+      abortRef.current = null
       composerRef.current?.focus()
     }
   }
+
+  const cancel = () => abortRef.current?.abort()
 
   const endSession = async () => {
     if (!session) return
@@ -204,10 +274,10 @@ export default function TeachingRoom() {
           </Select>
           {session && <Badge tone="accent">{modeLabel(session.mode)}</Badge>}
           {session?.ended_at && <Badge tone="outline">ended</Badge>}
-          <div className="ml-auto flex items-center gap-2">
-            <span className="hidden text-[10px] text-muted sm:inline">Hint level</span>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <span className="hidden text-[10px] text-muted sm:inline">Hint</span>
             <Select
-              className="h-8 w-44 text-xs"
+              className="h-8 w-40 text-xs"
               value={hint}
               onChange={(event) => setHint(Number(event.target.value))}
               disabled={!session || Boolean(session.ended_at) || examMode}
@@ -215,6 +285,22 @@ export default function TeachingRoom() {
             >
               {HINT_LABELS.map((label, index) => <option key={label} value={index}>{label}</option>)}
             </Select>
+            <span className="hidden text-[10px] text-muted sm:inline">Reasoning</span>
+            <Select
+              className="h-8 w-28 text-xs"
+              value={reasoning}
+              onChange={(event) => setReasoning(event.target.value as 'fast' | 'deep')}
+              disabled={!session || Boolean(session.ended_at)}
+              aria-label="Reasoning mode"
+            >
+              <option value="fast">Fast</option>
+              <option value="deep">Deep</option>
+            </Select>
+            {session && reasoning === 'fast' && ['first_principles', 'research', 'exam'].includes(session.mode) && (
+              <button onClick={() => setReasoning('deep')} className="text-[10px] font-medium text-warning hover:underline">
+                Deep recommended
+              </button>
+            )}
           </div>
         </div>
 
@@ -280,12 +366,24 @@ export default function TeachingRoom() {
                     <div className={cn('rounded-2xl px-4 py-2.5 text-left', isUser ? 'rounded-tr-sm bg-surface-2 text-ink' : 'rounded-tl-sm border border-border bg-surface')}>
                       {isUser ? (
                         <p className="whitespace-pre-wrap text-[13px] leading-6">{message.content}</p>
-                      ) : (
+                      ) : message.content ? (
                         <Markdown content={message.content} className="text-[13px] leading-6" />
+                      ) : sending && message.id === streamingId ? (
+                        <span className="flex items-center gap-2 text-xs text-muted"><Spinner size={13} /> Thinking locally…</span>
+                      ) : null}
+                      {!isUser && message.id === streamingId && toolActivity.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1.5 border-t border-border pt-2">
+                          {toolActivity.map((entry, index) => (
+                            <Badge key={index} tone={entry.state === 'running' ? 'warning' : entry.ok ? 'success' : 'danger'}>
+                              {entry.name.replace(/_/g, ' ')} · {entry.state === 'running' ? 'running' : entry.ok ? 'done' : 'failed'}
+                            </Badge>
+                          ))}
+                        </div>
                       )}
                     </div>
                     <div className={cn('mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-muted', isUser && 'justify-end')}>
                       {hintLevel > 0 && <Badge tone="warning">hint {hintLevel}</Badge>}
+                      {meta.cancelled ? <Badge tone="danger">stopped</Badge> : null}
                       {toolCalls.map((call, index) => <Badge key={index} tone="outline">tool: {call.name.replace(/_/g, ' ')}</Badge>)}
                       <span>{formatDateTime(message.created_at)}</span>
                     </div>
@@ -293,14 +391,6 @@ export default function TeachingRoom() {
                 </div>
               )
             })}
-            {sending && (
-              <div className="flex gap-3">
-                <div className="mt-0.5 flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-accent-soft text-accent"><Wand2 size={13} /></div>
-                <div className="flex items-center gap-2 rounded-2xl rounded-tl-sm border border-border bg-surface px-4 py-3 text-xs text-muted">
-                  <Spinner size={13} /> Thinking locally with Qwen…
-                </div>
-              </div>
-            )}
           </div>
         </div>
 
@@ -324,9 +414,15 @@ export default function TeachingRoom() {
                   disabled={sending}
                   aria-label="Message"
                 />
-                <Button variant="primary" size="icon" onClick={() => void send()} disabled={!draft.trim() || sending} aria-label="Send message">
-                  <ArrowUp size={16} />
-                </Button>
+                {sending ? (
+                  <Button variant="secondary" size="icon" onClick={cancel} aria-label="Stop generating">
+                    <Square size={14} />
+                  </Button>
+                ) : (
+                  <Button variant="primary" size="icon" onClick={() => void send()} disabled={!draft.trim()} aria-label="Send message">
+                    <ArrowUp size={16} />
+                  </Button>
+                )}
               </div>
               <div className="mt-1.5 flex items-center justify-between px-1 text-[10px] text-muted">
                 <span>{hint === 0 ? 'No hint requested' : `Hint level ${hint} will be recorded with this message`}</span>

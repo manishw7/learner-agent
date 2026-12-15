@@ -10,6 +10,7 @@ Versioned SQL files in `backend/app/migrations/`, applied in filename order insi
 |---|---|---|
 | 1 | `001_init.sql` | Full initial schema, FTS indexes, triggers, default settings |
 | 2 | `002_session_lesson.sql` | `sessions.lesson_id` link + index |
+| 3 | `003_backup_indexing_reasoning.sql` | Document `content_hash`, `total_chunks`, `indexed_chunks`, `embedding_model` + index; `backup_retention` and `reasoning_mode` settings |
 
 Adding a change: create `003_short_name.sql`, restart the app (or run the migration helper). Never edit an applied migration.
 
@@ -44,7 +45,7 @@ Adding a change: create `003_short_name.sql`, restart the app (or run the migrat
 - `reviews` — immutable review log: rating, timestamps, state before/after, interval, stability, difficulty.
 
 ### Knowledge library
-- `documents` — metadata, stored path, status (`pending`, `processing`, `ready`, `text_only`, `error`).
+- `documents` — metadata, stored path, status (`pending`, `processing`, `ready`, `text_only`, `partial`, `error`), content hash for duplicate detection, total/indexed chunk counts, embedding model.
 - `chunks` — extracted text with page/section, mirrored into `chunk_fts`.
 
 ### Memory

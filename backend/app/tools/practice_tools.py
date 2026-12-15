@@ -45,9 +45,16 @@ def make_flashcards(ctx: ToolContext, args: FlashcardArgs) -> dict:
 
 
 def run_python(ctx: ToolContext, args: RunPythonArgs) -> dict:
+    if sandbox.isolation_mode() != "seatbelt":
+        return {
+            "ok": False,
+            "error": "Model-generated code execution is disabled: OS-level sandboxing is not available on this platform.",
+            "isolation": sandbox.isolation_mode(),
+        }
     result = sandbox.run_python(args.code, args.tests)
     return {"ok": result["ok"], **{key: result[key] for key in (
-        "stdout", "stderr", "exit_code", "timed_out", "duration_ms", "network_isolated"
+        "stdout", "stderr", "exit_code", "timed_out", "duration_ms", "network_isolated",
+        "filesystem_isolated", "isolation",
     )}}
 
 

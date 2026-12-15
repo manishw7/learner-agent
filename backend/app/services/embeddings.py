@@ -84,11 +84,19 @@ def vector_for(conn: sqlite3.Connection, owner_type: str, owner_id: int) -> list
     return _from_blob(row["vector"]) if row else None
 
 
-def vectors_for_project(conn: sqlite3.Connection, owner_type: str, project_id: int) -> dict[int, list[float]]:
-    rows = conn.execute(
-        "SELECT owner_id, vector FROM embeddings WHERE owner_type = ? AND project_id = ?",
-        (owner_type, project_id),
-    ).fetchall()
+def vectors_for_project(
+    conn: sqlite3.Connection, owner_type: str, project_id: int, model: str | None = None
+) -> dict[int, list[float]]:
+    if model:
+        rows = conn.execute(
+            "SELECT owner_id, vector FROM embeddings WHERE owner_type = ? AND project_id = ? AND model = ?",
+            (owner_type, project_id, model),
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            "SELECT owner_id, vector FROM embeddings WHERE owner_type = ? AND project_id = ?",
+            (owner_type, project_id),
+        ).fetchall()
     return {row["owner_id"]: _from_blob(row["vector"]) for row in rows}
 
 

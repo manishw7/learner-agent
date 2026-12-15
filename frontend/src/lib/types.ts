@@ -249,9 +249,13 @@ export interface Document {
   ext: string
   size_bytes: number
   pages: number | null
-  status: 'pending' | 'processing' | 'ready' | 'text_only' | 'error'
+  status: 'pending' | 'processing' | 'ready' | 'text_only' | 'partial' | 'error'
   error: string | null
   chunk_count?: number
+  embedded_chunks?: number
+  total_chunks?: number
+  indexed_chunks?: number
+  progress?: number
   created_at: string
   indexed_at: string | null
 }
@@ -282,6 +286,17 @@ export interface Simulation {
   attempts?: { id: number; score: number; created_at: string }[]
 }
 
+export interface AssessmentSpec {
+  key: string
+  label: string
+  description: string
+  criteria: { id: string; label: string; description: string; weight: number }[]
+  verifier: string
+  official: boolean
+  disclaimer: string
+  levels: string[]
+}
+
 export interface Exercise {
   id: number
   project_id: number
@@ -289,6 +304,8 @@ export interface Exercise {
   difficulty: string
   prompt: string
   verification: { type: 'none' | 'numeric' | 'code'; starter_code?: string; concepts?: string[] }
+  assessment?: AssessmentSpec | null
+  calibration_warning?: string | null
   created_at: string
 }
 
@@ -318,6 +335,18 @@ export interface Memory {
   meta: Record<string, unknown>
   created_at: string
   last_used_at: string | null
+  score?: number
+  match?: string
+  explain?: {
+    fts: number
+    vector: number
+    recency: number
+    importance: number
+    weights: Record<string, number>
+    project_scope: string
+    match: string
+    score: number
+  }
 }
 
 export interface SearchResult {

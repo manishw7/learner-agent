@@ -8,6 +8,7 @@ import {
   Moon,
   ShieldCheck,
   Sun,
+  Trash2,
   TriangleAlert,
   Wrench,
 } from 'lucide-react'
@@ -37,9 +38,12 @@ export default function Settings() {
   const [restoreTarget, setRestoreTarget] = useState<string | null>(null)
   const [restoring, setRestoring] = useState(false)
   const [verification, setVerification] = useState<{ filename: string; ok: boolean; integrity?: string; schema_version?: number; error?: string } | null>(null)
+  const [retention, setRetention] = useState(10)
+  const [deleteBackupTarget, setDeleteBackupTarget] = useState<string | null>(null)
   const [form, setForm] = useState({
     chat_model: '', embedding_model: '', context_window: 8192, temperature: 0.6,
     max_tool_iterations: 4, retrieval_top_k: 6, embeddings_enabled: true, python_sandbox: 'enabled',
+    reasoning_mode: 'fast',
   })
 
   useEffect(() => {
@@ -56,6 +60,7 @@ export default function Settings() {
       setTools(toolData.tools)
       setBackups(backupData.backups)
       const current = settingsData.settings
+      setRetention(Number(current.backup_retention ?? 10))
       setForm({
         chat_model: current.chat_model ?? '',
         embedding_model: current.embedding_model ?? '',
@@ -65,6 +70,7 @@ export default function Settings() {
         retrieval_top_k: Number(current.retrieval_top_k ?? 6),
         embeddings_enabled: current.embeddings_enabled !== 'false',
         python_sandbox: current.python_sandbox ?? 'enabled',
+        reasoning_mode: current.reasoning_mode === 'deep' ? 'deep' : 'fast',
       })
       setError(null)
     }).catch((err) => !cancelled && setError(err instanceof Error ? err.message : 'Could not load settings'))
@@ -105,6 +111,28 @@ export default function Settings() {
       setVerification(data)
     } catch (err) {
       setVerification({ filename, ok: false, error: err instanceof Error ? err.message : 'Verify failed' })
+    }
+  }
+
+  const saveRetention = async () => {
+    try {
+      await api.put('/settings', { backup_retention: Number(retention) })
+      toast('Backup retention saved', { tone: 'success' })
+    } catch (err) {
+      toast('Could not save retention', { description: err instanceof Error ? err.message : undefined, tone: 'error' })
+    }
+  }
+
+  const removeBackup = async () => {
+    if (!deleteBackupTarget) return
+    try {
+      await api.delete(`/settings/backups/${encodeURIComponent(deleteBackupTarget)}?confirm=true`)
+      setBackups((current) => current.filter((entry) => entry.filename !== deleteBackupTarget))
+      toast('Backup deleted')
+    } catch (err) {
+      toast('Could not delete backup', { description: err instanceof Error ? err.message : undefined, tone: 'error' })
+    } finally {
+      setDeleteBackupTarget(null)
     }
   }
 
@@ -199,6 +227,27 @@ export default function Settings() {
               <input type="checkbox" checked={form.embeddings_enabled} onChange={(event) => setForm({ ...form, embeddings_enabled: event.target.checked })} className="accent-[hsl(var(--accent))]" />
               Use embeddings for semantic retrieval (falls back to keyword search when disabled or unavailable)
             </label>
+            <Field
+              label="Reasoning mode"
+              hint="Fast disables Qwen's hidden thinking for quick replies. Deep enables it for hard planning and analysis. You can switch per teaching message too."
+            >
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { id: 'fast', label: 'Fast', text: 'Routine chat, corrections, cards' },
+                  { id: 'deep', label: 'Deep', text: 'Hard derivations, planning, analysis' },
+                ].map((mode) => (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    onClick={() => setForm({ ...form, reasoning_mode: mode.id })}
+                    className={`rounded-lg border p-2.5 text-left transition ${form.reasoning_mode === mode.id ? 'border-accent/50 bg-accent-soft/40' : 'border-border hover:border-accent/25'}`}
+                  >
+                    <span className="block text-xs font-semibold text-ink">{mode.label}</span>
+                    <span className="mt-0.5 block text-[10px] leading-4 text-muted">{mode.text}</span>
+                  </button>
+                ))}
+              </div>
+            </Field>
             <div className="flex justify-end"><Button variant="primary" loading={saving} onClick={() => void save()}>Save model settings</Button></div>
           </div>
         </Card>
@@ -254,10 +303,17 @@ export default function Settings() {
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_1.2fr]">
         <Card className="p-5">
-          <SectionHeading title="Backup & restore" description="Plain SQLite copies inside your project folder." />
+          <SectionHeading title="Backup & restore" description="Complete backups: SQLite snapshot, manifest with checksums, and your uploaded documents." />
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" loading={backingUp} onClick={() => void backup()}><Download size={13} /> Back up now</Button>
             <Button variant="ghost" onClick={() => { void navigator.clipboard.writeText(settings?.data_dir ?? ''); toast('Data path copied') }}><Database size={13} /> Copy data path</Button>
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-muted">
+            Keep the latest
+            <Input type="number" min={1} max={100} value={retention} onChange={(event) => setRetention(Number(event.target.value))} className="h-7 w-16 text-xs" aria-label="Backup retention" />
+            backups
+            <Button size="sm" variant="ghost" onClick={() => void saveRetention()}>Save</Button>
+            <span className="text-[10px]">(older learner backups rotate automatically)</span>
           </div>
           <div className="mt-3 max-h-64 space-y-2 overflow-y-auto">
             {backups.length === 0 && <p className="text-xs text-muted">No backups yet. Create one before big changes.</p>}
@@ -268,6 +324,7 @@ export default function Settings() {
                   <div className="flex gap-1">
                     <Button size="sm" variant="ghost" onClick={() => void verify(entry.filename)}>Verify</Button>
                     <Button size="sm" variant="ghost" onClick={() => setRestoreTarget(entry.filename)}>Restore</Button>
+                    <Button size="sm" variant="ghost" className="text-danger hover:text-danger" onClick={() => setDeleteBackupTarget(entry.filename)} aria-label={`Delete ${entry.filename}`}><Trash2 size={12} /></Button>
                   </div>
                 </div>
                 <p className="text-[10px] text-muted">{humanBytes(entry.size)} · {formatDateTime(entry.modified)}</p>
@@ -313,6 +370,15 @@ export default function Settings() {
         confirmLabel="Restore and reload"
         loading={restoring}
         description={<>The current database will be replaced by <span className="font-mono text-ink">{restoreTarget}</span>. A safety backup of the current state is made first. Anything learned since that backup will be gone from the live app (but remains in the safety backup).</>}
+      />
+      <ConfirmDialog
+        open={deleteBackupTarget !== null}
+        onClose={() => setDeleteBackupTarget(null)}
+        onConfirm={() => void removeBackup()}
+        title="Delete this backup?"
+        danger
+        confirmLabel="Delete backup"
+        description={<>This permanently removes <span className="font-mono text-ink">{deleteBackupTarget}</span> from disk. Restore it first if you might need it.</>}
       />
     </div>
   )

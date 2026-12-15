@@ -32,6 +32,13 @@ def kinds() -> dict:
     return {"kinds": [{"id": key, **value} for key, value in practice.KINDS.items()]}
 
 
+@router.get("/assessments")
+def assessments() -> dict:
+    from ..services import assessments as assessment_registry
+
+    return {"assessments": assessment_registry.public_specs()}
+
+
 @router.get("/projects/{project_id}/exercises")
 def list_exercises(conn: Db, project_id: int) -> dict:
     return {"exercises": practice.list_exercises(conn, project_id)}

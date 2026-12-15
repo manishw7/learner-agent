@@ -23,3 +23,8 @@ frontend/.vite/
 .vscode/
 *.swp
 *.log
+backend/evals/results/*.json
+frontend/test-results/
+frontend/playwright-report/
+frontend/e2e/.report/
+frontend/e2e/.tmp/

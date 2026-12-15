@@ -11,6 +11,8 @@ from typing import Any
 
 from ..db import json_dumps, json_loads, now_iso
 from . import computation, llm, memory, mistakes, project, retrieval, sandbox, xp
+from .assessments import gre as gre_assessment
+from .assessments import spec_for_kind
 
 KINDS: dict[str, dict[str, str]] = {
     "quiz": {"label": "Quiz", "verification": "llm"},
@@ -114,11 +116,13 @@ def generate_exercise(
     if difficulty not in {"easy", "medium", "hard"}:
         difficulty = "medium"
     query = f"{topic} {KINDS[kind]['label']} exercise"
+    assessment = spec_for_kind(kind)
     prompt = "\n\n".join([
         _context(conn, project_id, query, module_id),
         f"Create ONE {KINDS[kind]['label']} exercise at {difficulty} difficulty"
         + (f" about: {topic}" if topic else "") + ".",
         KIND_INSTRUCTIONS[kind],
+        assessment.prompt_fragment() if assessment else "",
         "The expected_answer is for the grader only; the learner never sees it before submitting. "
         "Keep the prompt under 150 words. For verification.type 'numeric', put the exact numeric answer in "
         "value and a tolerance (e.g. 0.01). For 'code', put at most 6 assert statements in tests and a short "
@@ -148,6 +152,11 @@ def generate_exercise(
             v_type = "none"
     if v_type == "code" and not tests:
         v_type = "none"
+    calibration_warning = None
+    if assessment and assessment.key == "gre" and kind == "gre_quant":
+        report = gre_assessment.validate_quant_item(value if v_type == "numeric" else None)
+        if not report.get("valid"):
+            calibration_warning = report.get("reason", "This quantitative item could not be verified numerically.")
     verification = {
         "type": v_type,
         "value": value,
@@ -155,6 +164,8 @@ def generate_exercise(
         "tests": tests[:6000],
         "starter_code": starter[:4000],
         "concepts": [str(item)[:120] for item in (data.get("concepts") or [])][:8],
+        "assessment": assessment.public() if assessment else None,
+        "calibration_warning": calibration_warning,
     }
     cursor = conn.execute(
         "INSERT INTO exercises(project_id, kind, difficulty, prompt, expected_answer, rubric, verification, created_at) "
@@ -177,6 +188,8 @@ def generate_exercise(
         "starter_code": stored_verification.get("starter_code", "") if stored_verification.get("type") == "code" else "",
         "concepts": stored_verification.get("concepts", []),
     }
+    result["assessment"] = stored_verification.get("assessment")
+    result["calibration_warning"] = stored_verification.get("calibration_warning")
     return result
 
 
@@ -241,6 +254,7 @@ def submit_attempt(
     hint_level = max(0, min(4, int(hint_level)))
     verification = json_loads(exercise["verification"], {})
     v_type = verification.get("type", "none")
+    assessment = spec_for_kind(exercise["kind"])
     score = 0.0
     feedback = ""
     error_category: str | None = None
@@ -275,7 +289,8 @@ def submit_attempt(
         data = llm.chat_json(
             conn,
             f"Exercise:\n{exercise['prompt']}\n\nRubric:\n{exercise['rubric']}\n\n"
-            f"Reference answer:\n{exercise['expected_answer']}\n\nLearner answer:\n{answer}\n\n"
+            + (f"Assessment framework:\n{assessment.prompt_fragment()}\n\n" if assessment else "")
+            + f"Reference answer:\n{exercise['expected_answer']}\n\nLearner answer:\n{answer}\n\n"
             f"Hint level used: {hint_level}\n"
             "Grade strictly against the rubric. score is 0 to 1 in 0.1 steps. Feedback: 2-4 sentences that name "
             "what was right, what was wrong and what to do next. error_category in "
@@ -290,6 +305,8 @@ def submit_attempt(
         misconception = str(data.get("misconception") or "")[:500] or None
         concepts = concepts or [str(item)[:120] for item in (data.get("concepts") or [])][:8]
         checks["llm_graded"] = True
+        if assessment and assessment.key == "ielts":
+            feedback = f"{feedback}\n\n{assessment.disclaimer}"
 
     attempt_cursor = conn.execute(
         "INSERT INTO attempts(exercise_id, project_id, answer, score, feedback, error_category, misconception, "
@@ -318,6 +335,7 @@ def submit_attempt(
         "mistake_id": mistake_id,
         "xp_awarded": xp_awarded,
         "independent": independent,
+        "assessment": assessment.public() if assessment else None,
     }
 
 

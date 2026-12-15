@@ -29,6 +29,8 @@ Defined in `backend/app/tools/`. Each tool has a Pydantic input schema, a permis
 
 `llm.agent_loop` sends tool schemas with the chat request, appends the assistant tool-call message, executes each call, and returns a `role=tool` message containing the JSON result. Invalid JSON, schema violations and handler errors are returned to the model as explicit errors instead of crashing the turn. The loop is capped (default 4 iterations) and then asks for a final answer without tools.
 
+Repeated identical calls within one turn are served from a cache instead of being executed twice (the model sees `_duplicate_call_served_from_cache: true`). Every call, including rejected ones (unknown tool, malformed JSON, invalid arguments), is written to `tool_logs` with a status.
+
 ## Safety
 
 - No tool accepts a project id argument: project-scoped tools use the session's project from server state, so the model cannot address another project.
@@ -37,12 +39,13 @@ Defined in `backend/app/tools/`. Each tool has a Pydantic input schema, a permis
 - `run_python` executes in a separate process:
 
 ```
-temp cwd → isolated interpreter (-I) → rlimits (CPU, file size, open files, best-effort memory)
-→ wall-clock timeout → process-group kill → network denied by sandbox-exec on macOS when available
-→ output capped at 20 KB
+temp cwd → isolated interpreter (-I) → minimal environment → rlimits (CPU, file size, open files;
+best-effort memory) → resident-memory watchdog → wall-clock timeout → process-group kill
+→ Seatbelt: network denied; /Users, shared temp dirs and /Volumes denied except the workdir
+→ stdout/stderr capped at 20 KB
 ```
 
-If `sandbox-exec` is unavailable, the run is still resource-limited but network isolation is reported as unavailable in the result (and the UI shows it).
+Canary tests (`backend/tests/test_sandbox_security.py`) verify that home-tree files, the app database, symlink escapes, inherited environment secrets and network connections are blocked, while the workdir stays writable. If `sandbox-exec` is unavailable, the run is still resource-limited but the result reports `isolation: limited`, and model-generated `run_python` tool calls are refused.
 
 ## Adding a tool
 

@@ -5,6 +5,7 @@ import {
   FileText,
   Library,
   NotebookPen,
+  RefreshCw,
   Search,
   Trash2,
   UploadCloud,
@@ -16,7 +17,7 @@ import type { Document, Note } from '../lib/types'
 import { PageHeader, SectionHeading } from '../components/ui/Page'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
-import { Badge, EmptyState, ErrorNotice, LoadingBlock, Spinner } from '../components/ui/Feedback'
+import { Badge, EmptyState, ErrorNotice, LoadingBlock, ProgressBar, Spinner } from '../components/ui/Feedback'
 import { Field, Input, Select, Textarea } from '../components/ui/Form'
 import { ConfirmDialog, Modal } from '../components/ui/Modal'
 import { formatDateTime, humanBytes } from '../lib/utils'
@@ -38,6 +39,7 @@ const ACCEPT = '.pdf,.docx,.pptx,.md,.markdown,.txt,.csv,.html,.htm,.py,.js,.ts,
 const STATUS_META: Record<string, { tone: 'success' | 'accent' | 'warning' | 'danger' | 'outline'; label: string }> = {
   ready: { tone: 'success', label: 'indexed' },
   text_only: { tone: 'accent', label: 'text search only' },
+  partial: { tone: 'warning', label: 'partially indexed' },
   processing: { tone: 'warning', label: 'processing' },
   pending: { tone: 'warning', label: 'queued' },
   error: { tone: 'danger', label: 'error' },
@@ -64,6 +66,7 @@ export default function Knowledge() {
   const [noteForm, setNoteForm] = useState({ title: '', content: '', kind: 'note' })
   const [savingNote, setSavingNote] = useState(false)
   const [deleteNote, setDeleteNote] = useState<Note | null>(null)
+  const [reindexing, setReindexing] = useState<number | null>(null)
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true)
@@ -97,8 +100,16 @@ export default function Knowledge() {
     try {
       const form = new FormData()
       form.append('file', file)
-      await api.upload(`/projects/${id}/documents`, form)
-      toast(`${file.name} uploaded`, { description: 'Text is being extracted locally. Embeddings run if the embedding model is available.', tone: 'success' })
+      const result = await api.upload<{ document: Document; duplicate: boolean }>(`/projects/${id}/documents`, form)
+      toast(
+        result.duplicate ? 'Already in your library' : `${file.name} uploaded`,
+        {
+          description: result.duplicate
+            ? 'Identical content was detected, so nothing was stored twice.'
+            : 'Text is extracted locally. Embeddings run if the embedding model is available.',
+          tone: 'success',
+        },
+      )
       await load(true)
     } catch (err) {
       toast('Upload failed', { description: err instanceof Error ? err.message : undefined, tone: 'error' })
@@ -139,6 +150,22 @@ export default function Knowledge() {
     setDeleteDoc(null)
     await load(true)
     toast('Document deleted')
+  }
+
+  const reindex = async (document: Document) => {
+    setReindexing(document.id)
+    try {
+      const result = await api.post<{ document: Document }>(`/documents/${document.id}/reindex`)
+      toast(
+        result.document.status === 'ready' ? 'Document fully indexed' : 'Indexing retry finished with gaps',
+        { description: result.document.error ?? undefined, tone: result.document.status === 'ready' ? 'success' : 'default' },
+      )
+      await load(true)
+    } catch (err) {
+      toast('Could not retry indexing', { description: err instanceof Error ? err.message : undefined, tone: 'error' })
+    } finally {
+      setReindexing(null)
+    }
   }
 
   const saveNote = async () => {
@@ -216,8 +243,29 @@ export default function Knowledge() {
                       </button>
                       <Badge tone={status.tone}>{status.label}</Badge>
                       {(document.status === 'pending' || document.status === 'processing') && <Spinner size={12} />}
+                      {(document.status === 'text_only' || document.status === 'partial') && (
+                        <button
+                          onClick={() => void reindex(document)}
+                          disabled={reindexing === document.id}
+                          className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[10px] text-muted transition hover:bg-surface-2 hover:text-ink disabled:opacity-50"
+                          title="Retry embedding with the current embedding model"
+                        >
+                          {reindexing === document.id ? <Spinner size={11} /> : <RefreshCw size={11} />} Retry indexing
+                        </button>
+                      )}
                       <button onClick={() => setDeleteDoc(document)} className="rounded-md p-1.5 text-muted hover:bg-surface-2 hover:text-danger" aria-label="Delete document"><Trash2 size={13} /></button>
-                      {document.status === 'error' && <p className="w-full text-[10px] leading-4 text-danger">{document.error}</p>}
+                      {document.error && <p className={`w-full text-[10px] leading-4 ${document.status === 'error' ? 'text-danger' : 'text-muted'}`}>{document.error}</p>}
+                      {(document.chunk_count ?? 0) > 0 && (
+                        <div className="w-full">
+                          <ProgressBar
+                            value={document.indexed_chunks ?? 0}
+                            max={Math.max(1, document.chunk_count ?? 1)}
+                            tone={document.status === 'ready' ? 'accent' : 'warning'}
+                            label="Embedding progress"
+                          />
+                          <p className="mt-1 text-[9px] text-muted">{document.indexed_chunks ?? 0} of {document.chunk_count} sections embedded · keyword search is always available</p>
+                        </div>
+                      )}
                     </li>
                   )
                 })}

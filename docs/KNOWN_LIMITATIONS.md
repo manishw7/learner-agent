@@ -1,44 +1,47 @@
 # Known limitations
 
-An honest list for this first prototype.
+Honest list after the second iteration.
 
 ## Platform and deployment
-- Single-user app with **no authentication**. It must stay bound to `127.0.0.1`. Do not expose it to a network.
-- macOS is the primary target. Linux works, but the sandbox network denial relies on macOS `sandbox-exec`; elsewhere the result reports `network_isolated: false`.
-- No mobile app, no multi-device sync. Backups are manual files.
+- Single-user app with **no authentication**. It must stay bound to `127.0.0.1`; do not expose it to a network.
+- macOS is the primary target. On other platforms the sandbox reports `isolation: limited` and model-generated Python execution is disabled (user-initiated code exercises still run with resource limits only).
+- No mobile app and no multi-device sync. Backups are manual files.
 
 ## AI behaviour
-- Open-ended answers are graded by a 9B local model against a rubric; grading can be inconsistent. Numeric and code checks are deterministic, but prose grading is not.
-- Diagnostic question quality and curriculum quality depend on the local model. The curriculum generator retries on truncation and falls back to deterministic lesson scaffolding, which is honest but generic.
-- Tool calling is bounded and validated, but a 9B model still occasionally picks the wrong tool or malformed arguments. Errors are fed back and logged; they are not hidden.
-- Teaching replies are **not streamed token by token**. You see a "thinking locally" state and then the complete answer. There is no cancel button for an in-flight generation.
-- AI-heavy actions (roadmap, lesson, exercise generation) can take minutes on a 16 GB M1 Pro.
-- Embeddings are generated at write time; the first call after model load can be slow.
+- Open-ended answers are graded by a 9B local model against a rubric. It can be inconsistent; numeric and code answers are verified deterministically.
+- The model makes real mistakes. The evaluation harness caught an incorrect German claim ("Ich habe nach Berlin gegangen" declared correct). Treat confident prose as checkable, not authoritative.
+- Deep reasoning mode is much slower (observed average ~26 s vs ~9 s in Fast across the eval subset) and hidden reasoning consumes output budget. The app expands the budget and never persists an empty visible answer, but very hard prompts can still end in a fallback message.
+- Teaching replies are streamed. Cancellation persists the partial answer exactly once, but the worker may take a moment (until the next token) to stop the underlying generation.
+- Tool calling is bounded and validated, but a 9B model can still pick a wrong tool or malformed arguments. Errors are returned to the model and logged.
+- AI-heavy actions can take minutes on a 16 GB M1 Pro; there is no queue UI beyond loading states.
 
 ## Knowledge library
 - No OCR: scanned/image-only PDFs yield little or no text.
 - No EPUB, audio or video ingestion.
-- Embedding indexing is capped at 400 chunks per document; the rest remains keyword-searchable.
-- Without EmbeddingGemma, search is FTS5 keyword matching only (clearly labelled in the UI).
+- Embeddings are optional. When the embedding model is unavailable, documents are `text_only` (keyword search) and say so. Every extracted chunk is kept; there is no silent 400-chunk truncation.
+- Changing the embedding model makes older vectors incomparable; they are ignored until you re-index.
+- Re-indexing a large document competes with tutoring only in a soft, bounded way (`activity.py`).
 
 ## Learning features
 - Mastery estimates are model-written or heuristic, not validated measurement. Only independent assessment scores are labelled verified.
-- Anki export is a TSV file (front, back, tags), not a packaged `.apkg`.
-- IELTS speaking and German dialogue are text-based; there is no speech recognition or synthesis.
-- The simulation entity set is small: one scenario at a time, no branching aftermath beyond the graded attempt.
-- Study-plan feasibility for language levels uses a rough CEFR hour reference; for other domains it only reports available hours.
+- IELTS/GRE/German modules are assessment *frameworks* with rubrics and validators, not official exam emulators or certificates. IELTS feedback is explicitly AI-estimated, never an official examiner score.
+- Anki export is TSV (front, back, tags), not `.apkg`.
+- IELTS speaking and German dialogue are text-only: no speech recognition or synthesis.
+- Simulations are one scenario at a time with a single graded decision; no branching aftermath.
+- Language-level feasibility uses a rough CEFR hour reference; other domains only report available hours.
 
 ## Python sandbox
-- Educational isolation, not a hardened security boundary: separate process, isolated interpreter, temp cwd, rlimits, timeout, process-group kill, and network denial via `sandbox-exec` when available.
-- Address-space limits are best-effort on macOS (the OS refuses some rlimits); CPU, wall-clock, file size and open-file limits still apply.
-- Do not run untrusted third-party code expecting enterprise-grade isolation.
+- Defence in depth, not a certified security boundary. macOS Seatbelt is deprecated by Apple.
+- The profile denies personal home directories, shared temp folders and volumes except the run workdir, and denies network. Canaries verify this, but no sandbox is perfect.
+- Child processes are not forbidden outright; any spawned process inherits the same sandbox.
+- Memory limits are best-effort on macOS (an RSS watchdog plus rlimits), not a hard kernel guarantee.
 
 ## Data
-- Backups cover the SQLite database, not the original uploads in `data/uploads`. Copy that folder too for a complete backup.
-- Restoring a backup replaces the live database; concurrent requests during restore are not locked out (do it while idle).
-- Deleting a project cascades its learning data. There is no undo other than a backup.
+- Complete backups include the database and uploaded documents, but not the virtualenv, frontend build or model weights (reproducible).
+- Restore replaces the live database and uploads; concurrent requests are not locked out. Do it while idle.
+- Deleting a project cascades its learning data. Only backups provide an undo.
 
-## Frontend
-- The UI is a desktop-first responsive web app; small screens get a drawer sidebar and the context panel hides below 1280 px.
-- No i18n; English UI only.
-- Markdown rendering is intentionally small (no tables in chat, no raw HTML) for safety.
+## Frontend and testing
+- The Playwright suite runs against a deterministic Ollama stub, so it proves UI/orchestration behaviour, not model quality. Model quality is covered separately by `backend/evals`.
+- No i18n (English UI only).
+- The accessibility snapshot region of the in-app browser used during development did not expose some main content; automated checks rely on Playwright instead.

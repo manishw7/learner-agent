@@ -44,6 +44,28 @@ cd backend && ../.venv/bin/python -m uvicorn app.main:app --reload --host 127.0.
 cd frontend && npm run dev
 ```
 
+## Browser tests
+
+Playwright drives Google Chrome (`channel: 'chrome'`) against a disposable data directory and a deterministic Ollama-compatible stub, so no real model or personal database is involved.
+
+```bash
+cd frontend
+npm run build          # the backend serves the built UI
+npx playwright test
+```
+
+The web server is started automatically on `127.0.0.1:8010`, with the stub on `11500`. E2E data lives under `frontend/e2e/.tmp/` and is pruned between runs; the real `data/` directory is explicitly refused.
+
+## Teaching-quality evaluation
+
+```bash
+PYTHONPATH=backend ./.venv/bin/python -m evals.run_evals --offline       # deterministic cases only
+PYTHONPATH=backend ./.venv/bin/python -m evals.run_evals --mode fast     # live local model
+PYTHONPATH=backend ./.venv/bin/python -m evals.run_evals --mode deep --cases A1,B1,G1
+```
+
+See [EVALUATION.md](EVALUATION.md). Results go to `backend/evals/results/*.json`; pass `--report` for a Markdown summary. Deep mode uses hidden reasoning with an expanded output budget, so it is slower.
+
 ## Tests
 
 ```bash

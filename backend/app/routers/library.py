@@ -43,14 +43,20 @@ async def upload_document(
     content = await file.read()
     if not content:
         raise HTTPException(status_code=400, detail="The uploaded file is empty")
-    document_id = library.create_document(
+    document_id, duplicate = library.create_document(
         conn, project_id=project_id, filename=file.filename or "upload", content=content, title=title
     )
-    background.add_task(_process_document, document_id)
+    if not duplicate:
+        background.add_task(_process_document, document_id)
     row = conn.execute("SELECT * FROM documents WHERE id = ?", (document_id,)).fetchone()
     data = dict(row)
     data.pop("stored_path", None)
-    return {"document": data, "processing": True}
+    return {"document": data, "processing": not duplicate, "duplicate": duplicate}
+
+
+@router.post("/documents/{document_id}/reindex")
+def reindex_document(conn: Db, document_id: int) -> dict:
+    return {"document": library.reindex_document(conn, document_id)}
 
 
 @router.get("/documents/{document_id}")

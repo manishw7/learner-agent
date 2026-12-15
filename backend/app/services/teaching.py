@@ -5,11 +5,12 @@ enforces modes/hint levels, bounds tool use and records outcomes.
 """
 from __future__ import annotations
 
+import asyncio
 import sqlite3
-from typing import Any
+from typing import Any, Iterator
 
 from ..db import json_dumps, json_loads, now_iso
-from . import llm, memory, project, retrieval
+from . import activity, llm, memory, project, retrieval
 
 MODES: dict[str, dict[str, str]] = {
     "socratic": {
@@ -224,12 +225,65 @@ def _lesson_context(conn: sqlite3.Connection, lesson_id: int | None) -> str:
     )
 
 
+def _build_system(conn: sqlite3.Connection, session: sqlite3.Row, mode: str, hint_level: int, query: str) -> str:
+    project_id = session["project_id"]
+    lesson_text = _lesson_context(conn, session["lesson_id"])
+    memory_context = memory.context_for_prompt(conn, project_id=project_id, query=query, limit=5)
+    library_context = retrieval.context_for_prompt(conn, project_id=project_id, query=query, limit=3, max_chars=3000)
+    return "\n\n".join(part for part in [
+        TEACHING_SYSTEM,
+        f"Teaching mode: {MODES[mode]['label']}. {MODES[mode]['instruction']}",
+        f"Hint policy: {HINT_INSTRUCTIONS[hint_level]}",
+        project.snapshot_for_prompt(conn, project_id),
+        lesson_text,
+        memory_context,
+        library_context,
+        "You may call tools to look things up, save a mistake, search documents or check a calculation. "
+        "Use them only when they genuinely help, and never claim to have saved something unless a tool did it.",
+    ] if part)
+
+
+def _persist_assistant(
+    conn: sqlite3.Connection,
+    session: sqlite3.Row,
+    content: str,
+    hint_level: int,
+    mode: str,
+    tool_calls: list[dict[str, Any]],
+    reasoning_mode: str | None,
+    *,
+    cancelled: bool = False,
+    error: str | None = None,
+) -> int:
+    meta = {
+        "hint_level": hint_level,
+        "mode": mode,
+        "tool_calls": tool_calls,
+        "reasoning": reasoning_mode or "default",
+        "cancelled": cancelled,
+    }
+    if error:
+        meta["error"] = error[:500]
+    cursor = conn.execute(
+        "INSERT INTO messages(session_id, project_id, role, content, meta, created_at) VALUES(?,?,?,?,?,?)",
+        (session["id"], session["project_id"], "assistant", content, json_dumps(meta), now_iso()),
+    )
+    if session["lesson_id"]:
+        conn.execute(
+            "UPDATE lessons SET status = CASE WHEN status = 'not_started' THEN 'in_progress' ELSE status END, "
+            "updated_at = ? WHERE id = ?", (now_iso(), session["lesson_id"])
+        )
+    conn.commit()
+    return int(cursor.lastrowid)
+
+
 def send_message(
     conn: sqlite3.Connection,
     session_id: int,
     content: str,
     *,
     hint_level: int = 0,
+    reasoning_mode: str | None = None,
 ) -> dict[str, Any]:
     content = (content or "").strip()
     if not content:
@@ -252,21 +306,7 @@ def send_message(
         conn.execute("UPDATE sessions SET title = ? WHERE id = ?", (content[:70], session_id))
     conn.commit()
 
-    query = content
-    lesson_text = _lesson_context(conn, session["lesson_id"])
-    memory_context = memory.context_for_prompt(conn, project_id=project_id, query=query, limit=5)
-    library_context = retrieval.context_for_prompt(conn, project_id=project_id, query=query, limit=3, max_chars=3000)
-    system = "\n\n".join(part for part in [
-        TEACHING_SYSTEM,
-        f"Teaching mode: {MODES[mode]['label']}. {MODES[mode]['instruction']}",
-        f"Hint policy: {HINT_INSTRUCTIONS[hint_level]}",
-        project.snapshot_for_prompt(conn, project_id),
-        lesson_text,
-        memory_context,
-        library_context,
-        "You may call tools to look things up, save a mistake, search documents or check a calculation. "
-        "Use them only when they genuinely help, and never claim to have saved something unless a tool did it.",
-    ] if part)
+    system = _build_system(conn, session, mode, hint_level, content)
 
     from ..tools import default_registry
 
@@ -276,9 +316,11 @@ def send_message(
 
         registry = ToolRegistry()
     try:
-        result = llm.agent_loop(
-            conn, project_id=project_id, system=system, history=_history(conn, session_id), registry=registry
-        )
+        with activity.tutoring():
+            result = llm.agent_loop(
+                conn, project_id=project_id, system=system, history=_history(conn, session_id),
+                registry=registry, reasoning=reasoning_mode,
+            )
     except Exception:
         # Do not leave a user message that the UI thinks was never sent:
         # otherwise a retry duplicates it in the conversation history.
@@ -289,27 +331,105 @@ def send_message(
         "I could not produce an answer. Nothing was lost: your message is saved, so you can retry or rephrase it."
     )
     tool_calls = [{"name": call["name"], "arguments": call["arguments"]} for call in result["tool_calls"]]
-    assistant_cursor = conn.execute(
-        "INSERT INTO messages(session_id, project_id, role, content, meta, created_at) VALUES(?,?,?,?,?,?)",
-        (
-            session_id, project_id, "assistant", answer,
-            json_dumps({"hint_level": hint_level, "mode": mode, "tool_calls": tool_calls}),
-            now_iso(),
-        ),
-    )
-    if session["lesson_id"]:
-        conn.execute(
-            "UPDATE lessons SET status = CASE WHEN status = 'not_started' THEN 'in_progress' ELSE status END, "
-            "updated_at = ? WHERE id = ?", (now_iso(), session["lesson_id"])
-        )
-    conn.commit()
-    message_row = conn.execute("SELECT * FROM messages WHERE id = ?", (assistant_cursor.lastrowid,)).fetchone()
+    message_id = _persist_assistant(conn, session, answer, hint_level, mode, tool_calls, reasoning_mode)
+    message_row = conn.execute("SELECT * FROM messages WHERE id = ?", (message_id,)).fetchone()
     return {
         "message": {**dict(message_row), "meta": json_loads(message_row["meta"], {})},
         "tool_calls": tool_calls,
         "user_message_id": user_cursor.lastrowid,
         "hint_level": hint_level,
     }
+
+
+def stream_message(
+    conn: sqlite3.Connection,
+    session_id: int,
+    content: str,
+    *,
+    hint_level: int = 0,
+    reasoning_mode: str | None = None,
+) -> Iterator[dict[str, Any]]:
+    """Stream one teaching turn as events while persisting exactly once.
+
+    On cancellation a partial answer is saved with meta.cancelled; if nothing
+    was produced the user message is removed. That keeps reloads duplicate-free.
+    """
+    content = (content or "").strip()
+    if not content:
+        raise ValueError("Message cannot be empty")
+    if len(content) > 20_000:
+        raise ValueError("Message is too long")
+    hint_level = max(0, min(4, int(hint_level)))
+    session = conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
+    if not session:
+        raise ValueError("Session not found")
+    if session["ended_at"]:
+        raise ValueError("This session has ended. Start a new one.")
+    mode = session["mode"] if session["mode"] in MODES else "socratic"
+    user_cursor = conn.execute(
+        "INSERT INTO messages(session_id, project_id, role, content, meta, created_at) VALUES(?,?,?,?,?,?)",
+        (session_id, session["project_id"], "user", content, json_dumps({"hint_level": hint_level}), now_iso()),
+    )
+    if session["title"] in {item["label"] for item in MODES.values()}:
+        conn.execute("UPDATE sessions SET title = ? WHERE id = ?", (content[:70], session_id))
+    conn.commit()
+
+    parts: list[str] = []
+    tools_used: list[dict[str, Any]] = []
+    persisted = False
+    try:
+        yield {"type": "meta", "session_id": session_id, "user_message_id": user_cursor.lastrowid}
+        system = _build_system(conn, session, mode, hint_level, content)
+
+        from ..tools import default_registry
+
+        registry = default_registry()
+        if mode == "exam":
+            from ..tools.registry import ToolRegistry
+
+            registry = ToolRegistry()
+        with activity.tutoring():
+            for event in llm.agent_stream(
+                conn, project_id=session["project_id"], system=system,
+                history=_history(conn, session_id), registry=registry, reasoning=reasoning_mode,
+            ):
+                if event["type"] == "token":
+                    parts.append(event["text"])
+                    yield event
+                elif event["type"] in {"tool_start", "tool_result"}:
+                    yield event
+                elif event["type"] == "done":
+                    tools_used = [{"name": call["name"], "arguments": call["arguments"]} for call in event["tool_calls"]]
+                    final = event["content"] or "".join(parts)
+                    message_id = _persist_assistant(
+                        conn, session, final, hint_level, mode, tools_used, reasoning_mode
+                    )
+                    persisted = True
+                    yield {"type": "done", "message_id": message_id, "hint_level": hint_level, "tool_calls": tools_used}
+                    return
+    except (GeneratorExit, asyncio.CancelledError):
+        if not persisted:
+            partial = "".join(parts).strip()
+            if partial:
+                _persist_assistant(
+                    conn, session, partial, hint_level, mode, tools_used, reasoning_mode, cancelled=True
+                )
+            else:
+                conn.execute("DELETE FROM messages WHERE id = ?", (user_cursor.lastrowid,))
+                conn.commit()
+        raise
+    except Exception as exc:  # noqa: BLE001 - delivered as an SSE error event
+        if not persisted:
+            partial = "".join(parts).strip()
+            if partial:
+                _persist_assistant(
+                    conn, session, partial, hint_level, mode, tools_used, reasoning_mode,
+                    cancelled=True, error=str(exc),
+                )
+            else:
+                conn.execute("DELETE FROM messages WHERE id = ?", (user_cursor.lastrowid,))
+                conn.commit()
+        yield {"type": "error", "message": str(exc)}
 
 
 def end_session(conn: sqlite3.Connection, session_id: int) -> dict[str, Any]:

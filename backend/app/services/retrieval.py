@@ -49,7 +49,9 @@ def search_chunks(
     vector_scores: dict[int, float] = {}
     query_vectors = embeddings.embed_texts(conn, [query])
     if query_vectors and candidates:
-        stored = embeddings.vectors_for_project(conn, "chunk", project_id)
+        from . import ollama
+
+        stored = embeddings.vectors_for_project(conn, "chunk", project_id, model=ollama.embedding_model(conn))
         for chunk_id in candidates:
             if chunk_id in stored:
                 vector_scores[chunk_id] = max(0.0, embeddings.cosine(query_vectors[0], stored[chunk_id]))

@@ -6,6 +6,7 @@ uploaded anywhere. Embeddings are optional; FTS5 indexing always works.
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import sqlite3
 import uuid
@@ -14,8 +15,8 @@ from pathlib import Path
 from typing import Any
 
 from .. import config
-from ..db import json_dumps, now_iso
-from . import embeddings
+from ..db import now_iso
+from . import activity, embeddings, ollama
 
 ALLOWED_EXTENSIONS = {
     ".pdf", ".docx", ".pptx", ".md", ".markdown", ".txt", ".csv", ".html", ".htm",
@@ -23,11 +24,21 @@ ALLOWED_EXTENSIONS = {
     ".sql", ".json", ".yaml", ".yml", ".toml", ".sh",
 }
 TEXT_EXTENSIONS = ALLOWED_EXTENSIONS - {".pdf", ".docx", ".pptx"}
-MAX_CHUNKS_FOR_EMBEDDING = 400
+EMBED_BATCH_SIZE = 16
 
 
 class LibraryError(RuntimeError):
     pass
+
+
+def stored_document_path(value: str) -> Path:
+    """Resolve a stored document path.
+
+    New rows store a filename relative to UPLOAD_DIR so a backup can be
+    restored anywhere. Legacy absolute paths are still honoured.
+    """
+    path = Path(value)
+    return path if path.is_absolute() else config.UPLOAD_DIR / path
 
 
 class _HtmlText(HTMLParser):
@@ -196,92 +207,145 @@ def create_document(
     filename: str,
     content: bytes,
     title: str | None = None,
-) -> int:
+) -> tuple[int, bool]:
+    """Store a document. Returns (document_id, duplicate)."""
     ext = Path(filename).suffix.lower()
     if ext not in ALLOWED_EXTENSIONS:
         raise LibraryError(f"Unsupported file type: {ext or 'unknown'}")
     if len(content) > config.MAX_UPLOAD_BYTES:
         raise LibraryError("File is larger than the 40 MB limit")
+    digest = hashlib.sha256(content).hexdigest()
+    _backfill_hashes(conn, project_id)
+    existing = conn.execute(
+        "SELECT id FROM documents WHERE project_id = ? AND content_hash = ?", (project_id, digest)
+    ).fetchone()
+    if existing:
+        return int(existing["id"]), True
     config.ensure_dirs()
     stored_name = f"{uuid.uuid4().hex}{ext}"
     stored_path = config.UPLOAD_DIR / stored_name
     stored_path.write_bytes(content)
     cursor = conn.execute(
-        "INSERT INTO documents(project_id, title, filename, stored_path, mime, ext, size_bytes, status, created_at) "
-        "VALUES(?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO documents(project_id, title, filename, stored_path, mime, ext, size_bytes, status, "
+        "content_hash, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
         (
             project_id,
             (title or Path(filename).stem).strip() or filename,
             filename,
-            str(stored_path),
+            stored_name,
             "application/octet-stream",
             ext,
             len(content),
             "pending",
+            digest,
             now_iso(),
         ),
     )
     conn.commit()
-    return int(cursor.lastrowid)
+    return int(cursor.lastrowid), False
+
+
+def _backfill_hashes(conn: sqlite3.Connection, project_id: int) -> None:
+    rows = conn.execute(
+        "SELECT id, stored_path FROM documents WHERE project_id = ? AND content_hash IS NULL", (project_id,)
+    ).fetchall()
+    for row in rows:
+        path = stored_document_path(row["stored_path"])
+        if path.exists():
+            conn.execute(
+                "UPDATE documents SET content_hash = ? WHERE id = ?",
+                (hashlib.sha256(path.read_bytes()).hexdigest(), row["id"]),
+            )
+    if rows:
+        conn.commit()
+
+
+def _embed_batch(
+    conn: sqlite3.Connection, project_id: int, batch: list[tuple[int, str]]
+) -> tuple[int, str | None]:
+    """Embed one batch. Returns (stored_count, model). Never raises for Ollama errors."""
+    vectors = embeddings.embed_texts(conn, [content for _, content in batch])
+    if not vectors:
+        return 0, None
+    model = ollama.embedding_model(conn)
+    for (chunk_id, _), vector in zip(batch, vectors):
+        embeddings.store_embedding(conn, "chunk", chunk_id, project_id, vector, model)
+    return len(batch), model
 
 
 def process_document(conn: sqlite3.Connection, document_id: int) -> None:
+    """Parse, chunk and embed incrementally, persisting progress as it goes."""
     row = conn.execute("SELECT * FROM documents WHERE id = ?", (document_id,)).fetchone()
     if not row:
         return
-    path = Path(row["stored_path"])
-    ext = row["ext"]
+    path = stored_document_path(row["stored_path"])
     try:
-        conn.execute("UPDATE documents SET status = 'processing' WHERE id = ?", (document_id,))
+        conn.execute(
+            "UPDATE documents SET status = 'processing', error = NULL, total_chunks = 0, indexed_chunks = 0 WHERE id = ?",
+            (document_id,),
+        )
         conn.commit()
         if not path.exists():
             raise LibraryError("Stored file is missing")
-        blocks = parse_blocks(path, ext)
+        blocks = parse_blocks(path, row["ext"])
         if not blocks:
             raise LibraryError("No readable text was found in this file")
-        chunks = chunk_blocks(blocks)
-        if not chunks:
-            raise LibraryError("No readable text was found in this file")
-        pages = max((b.get("page") or 0 for b in blocks), default=0) or None
+        pages = max((block.get("page") or 0 for block in blocks), default=0) or None
         conn.execute("DELETE FROM chunks WHERE document_id = ?", (document_id,))
-        for chunk in chunks:
-            cursor = conn.execute(
-                "INSERT INTO chunks(document_id, project_id, content, page, section, order_index, token_estimate) "
-                "VALUES(?,?,?,?,?,?,?)",
-                (
-                    document_id,
-                    row["project_id"],
-                    chunk["content"],
-                    chunk["page"],
-                    chunk["section"],
-                    chunk["order_index"],
-                    chunk["token_estimate"],
-                ),
-            )
-            chunk_id = int(cursor.lastrowid)
-            chunk["id"] = chunk_id
         conn.commit()
 
-        # Embeddings are a best-effort enhancement, batched to stay memory-friendly.
+        total = 0
         indexed = 0
-        batch_size = 16
-        for start in range(0, min(len(chunks), MAX_CHUNKS_FOR_EMBEDDING), batch_size):
-            batch = chunks[start : start + batch_size]
-            vectors = embeddings.embed_texts(conn, [item["content"] for item in batch])
-            if not vectors:
-                break
-            from . import ollama
-
-            model = ollama.embedding_model(conn)
-            for item, vector in zip(batch, vectors):
-                embeddings.store_embedding(conn, "chunk", item["id"], row["project_id"], vector, model)
-            indexed += len(batch)
-            conn.commit()
-
-        status = "ready" if indexed else "text_only"
+        pending: list[tuple[int, str]] = []
+        embedding_failed = False
+        model: str | None = None
+        for block in blocks:
+            for chunk in chunk_blocks([block]):
+                cursor = conn.execute(
+                    "INSERT INTO chunks(document_id, project_id, content, page, section, order_index, token_estimate) "
+                    "VALUES(?,?,?,?,?,?,?)",
+                    (
+                        document_id, row["project_id"], chunk["content"], chunk["page"], chunk["section"],
+                        chunk["order_index"], chunk["token_estimate"],
+                    ),
+                )
+                total += 1
+                pending.append((int(cursor.lastrowid), chunk["content"]))
+                if len(pending) >= EMBED_BATCH_SIZE:
+                    if not embedding_failed:
+                        activity.wait_for_quiet()
+                        stored, model = _embed_batch(conn, row["project_id"], pending)
+                        indexed += stored
+                        if stored == 0:
+                            embedding_failed = True
+                    pending = []
+                    conn.execute(
+                        "UPDATE documents SET total_chunks = ?, indexed_chunks = ?, embedding_model = ? WHERE id = ?",
+                        (total, indexed, model, document_id),
+                    )
+                    conn.commit()
+        if pending and not embedding_failed:
+            activity.wait_for_quiet()
+            stored, model = _embed_batch(conn, row["project_id"], pending)
+            indexed += stored
+            if stored == 0:
+                embedding_failed = True
         conn.execute(
-            "UPDATE documents SET status = ?, pages = ?, indexed_at = ?, error = NULL WHERE id = ?",
-            (status, pages, now_iso(), document_id),
+            "UPDATE documents SET total_chunks = ?, indexed_chunks = ?, embedding_model = ? WHERE id = ?",
+            (total, indexed, model, document_id),
+        )
+
+        if total and indexed == total:
+            status, error = "ready", None
+        elif indexed > 0:
+            status = "partial"
+            error = f"{indexed} of {total} sections embedded. Retry indexing when the embedding model is available."
+        else:
+            status = "text_only"
+            error = "Embeddings unavailable: keyword search still works. Retry indexing later if you want semantic search."
+        conn.execute(
+            "UPDATE documents SET status = ?, pages = ?, indexed_at = ?, error = ? WHERE id = ?",
+            (status, pages, now_iso(), error, document_id),
         )
         conn.execute(
             "DELETE FROM embeddings WHERE owner_type = 'chunk' AND owner_id NOT IN (SELECT id FROM chunks)"
@@ -295,9 +359,69 @@ def process_document(conn: sqlite3.Connection, document_id: int) -> None:
         conn.commit()
 
 
+def reindex_document(conn: sqlite3.Connection, document_id: int) -> dict[str, Any]:
+    """Retry embedding for an already-parsed document without re-reading the file."""
+    row = conn.execute("SELECT * FROM documents WHERE id = ?", (document_id,)).fetchone()
+    if not row:
+        raise LibraryError("Document not found")
+    chunks = conn.execute(
+        "SELECT id, content FROM chunks WHERE document_id = ? ORDER BY order_index", (document_id,)
+    ).fetchall()
+    if not chunks:
+        raise LibraryError("No extracted text to index. Re-upload the document instead.")
+    conn.execute(
+        "DELETE FROM embeddings WHERE owner_type = 'chunk' AND owner_id IN "
+        "(SELECT id FROM chunks WHERE document_id = ?)", (document_id,)
+    )
+    conn.commit()
+    indexed = 0
+    model: str | None = None
+    failure: str | None = None
+    batch: list[tuple[int, str]] = []
+    for chunk in chunks:
+        batch.append((int(chunk["id"]), chunk["content"]))
+        if len(batch) >= EMBED_BATCH_SIZE:
+            activity.wait_for_quiet()
+            stored, model = _embed_batch(conn, row["project_id"], batch)
+            indexed += stored
+            batch = []
+            conn.execute(
+                "UPDATE documents SET indexed_chunks = ?, total_chunks = ?, embedding_model = ? WHERE id = ?",
+                (indexed, len(chunks), model, document_id),
+            )
+            conn.commit()
+            if stored == 0:
+                failure = "The embedding model is unavailable or failed."
+                break
+    if batch and not failure:
+        stored, model = _embed_batch(conn, row["project_id"], batch)
+        indexed += stored
+        if stored == 0:
+            failure = "The embedding model is unavailable or failed."
+    total = len(chunks)
+    if indexed == total:
+        status, error = "ready", None
+    elif indexed:
+        status, error = "partial", failure or f"{indexed} of {total} sections embedded."
+    else:
+        status = "text_only"
+        error = failure or "Embeddings unavailable: keyword search still works."
+    conn.execute(
+        "UPDATE documents SET status = ?, indexed_chunks = ?, total_chunks = ?, embedding_model = ?, error = ? WHERE id = ?",
+        (status, indexed, total, model, error, document_id),
+    )
+    conn.commit()
+    updated = conn.execute("SELECT * FROM documents WHERE id = ?", (document_id,)).fetchone()
+    data = dict(updated)
+    data.pop("stored_path", None)
+    return data
+
+
 def list_documents(conn: sqlite3.Connection, project_id: int) -> list[dict[str, Any]]:
     rows = conn.execute(
-        "SELECT d.*, (SELECT COUNT(*) FROM chunks c WHERE c.document_id = d.id) AS chunk_count "
+        "SELECT d.*, (SELECT COUNT(*) FROM chunks c WHERE c.document_id = d.id) AS chunk_count, "
+        "(SELECT COUNT(*) FROM embeddings e JOIN chunks c ON c.id = e.owner_id "
+        " WHERE c.document_id = d.id AND e.owner_type = 'chunk') AS embedded_chunks "
         "FROM documents d WHERE d.project_id = ? ORDER BY d.created_at DESC",
         (project_id,),
     ).fetchall()
@@ -305,6 +429,8 @@ def list_documents(conn: sqlite3.Connection, project_id: int) -> list[dict[str, 
     for row in rows:
         item = dict(row)
         item.pop("stored_path", None)
+        total = item.get("chunk_count") or 0
+        item["progress"] = round((item.get("embedded_chunks") or 0) / total, 3) if total else 0.0
         result.append(item)
     return result
 
@@ -317,7 +443,7 @@ def delete_document(conn: sqlite3.Connection, document_id: int) -> bool:
     conn.execute("DELETE FROM embeddings WHERE owner_type = 'chunk' AND owner_id NOT IN (SELECT id FROM chunks)")
     conn.commit()
     try:
-        Path(row["stored_path"]).unlink(missing_ok=True)
+        stored_document_path(row["stored_path"]).unlink(missing_ok=True)
     except OSError:
         pass
     return True
@@ -367,4 +493,6 @@ __all__ = [
     "list_notes",
     "parse_blocks",
     "process_document",
+    "reindex_document",
+    "stored_document_path",
 ]

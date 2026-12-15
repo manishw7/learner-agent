@@ -203,6 +203,7 @@ def generate_curriculum(
 
     # Second, smaller call: lessons per module. If it fails, scaffold honestly.
     lessons_by_module: dict[str, list[dict[str, Any]]] = {}
+    lessons_by_index: dict[int, list[dict[str, Any]]] = {}
     lesson_note = ""
     try:
         outline = "\n".join(
@@ -220,10 +221,11 @@ def generate_curriculum(
             temperature=0.5,
             num_predict=2400,
         )
-        for entry in lesson_data.get("modules") or []:
+        for entry_index, entry in enumerate(lesson_data.get("modules") or []):
             key = str(entry.get("title") or "").strip().lower()
             if entry.get("lessons"):
                 lessons_by_module[key] = entry["lessons"]
+                lessons_by_index[entry_index] = entry["lessons"]
     except (llm.LLMError, llm.OllamaError):
         lesson_note = "Some lesson outlines were scaffolded deterministically because the local model did not finish the detailed plan."
 
@@ -261,7 +263,11 @@ def generate_curriculum(
             ),
         )
         module_id = int(module_cursor.lastrowid)
-        planned = lessons_by_module.get(title.strip().lower()) or _scaffold_lessons(title, module.get("objectives") or [])
+        planned = (
+            lessons_by_module.get(title.strip().lower())
+            or lessons_by_index.get(module_index)
+            or _scaffold_lessons(title, module.get("objectives") or [])
+        )
         for lesson_index, lesson in enumerate(planned[:8]):
             kind = lesson.get("kind") if lesson.get("kind") in {"lesson", "practice", "assessment"} else "lesson"
             conn.execute(

@@ -43,6 +43,63 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return payload as T
 }
 
+export async function streamChat(
+  path: string,
+  body: unknown,
+  onEvent: (event: Record<string, unknown> & { type: string }) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await fetch(BASE + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal,
+  })
+  if (!response.ok) {
+    let payload: { detail?: unknown; hint?: string } = {}
+    try { payload = await response.json() } catch { /* non-JSON error */ }
+    const detail = payload.detail
+    throw new ApiError(
+      response.status,
+      typeof detail === 'string' ? detail : `Request failed (${response.status})`,
+      detail,
+      payload.hint,
+    )
+  }
+  if (!response.body) throw new ApiError(0, 'Streaming is not supported by this browser')
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      let boundary = buffer.indexOf('\n\n')
+      while (boundary >= 0) {
+        const block = buffer.slice(0, boundary)
+        buffer = buffer.slice(boundary + 2)
+        let eventName = 'message'
+        const data: string[] = []
+        for (const line of block.split('\n')) {
+          if (line.startsWith('event:')) eventName = line.slice(6).trim()
+          else if (line.startsWith('data:')) data.push(line.slice(5).trim())
+        }
+        if (data.length) {
+          try {
+            onEvent({ ...JSON.parse(data.join('\n')), type: eventName })
+          } catch {
+            // A malformed event is ignored rather than corrupting the stream.
+          }
+        }
+        boundary = buffer.indexOf('\n\n')
+      }
+    }
+  } finally {
+    reader.releaseLock()
+  }
+}
+
 export const api = {
   get: <T>(path: string) => request<T>(path),
   post: <T>(path: string, body?: unknown) =>

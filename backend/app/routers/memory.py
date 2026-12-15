@@ -70,6 +70,35 @@ def export_memories(conn: Db, project_id: int | None = None) -> dict:
     return {"exported_at": memory.now_iso(), "project_id": project_id, "memories": memories}
 
 
+@router.get("/projects/{project_id}/memory/search")
+def search_memories(
+    conn: Db, project_id: int, q: str, limit: int = 6, include_links: bool = False
+) -> dict:
+    from ..services import project as project_service
+
+    project_service.get_project(conn, project_id)
+    results = memory.search(
+        conn, project_id=project_id, query=q, limit=min(max(limit, 1), 20), include_links=include_links
+    )
+    return {
+        "query": q,
+        "results": [
+            {
+                "id": item["id"],
+                "layer": item["layer"],
+                "content": item["content"],
+                "importance": item["importance"],
+                "project_id": item["project_id"],
+                "created_at": item["created_at"],
+                "score": item["score"],
+                "match": item["match"],
+                "explain": item.get("explain"),
+            }
+            for item in results
+        ],
+    }
+
+
 @router.get("/profile")
 def get_profile(conn: Db) -> dict:
     return {"profile": memory.profile(conn)}

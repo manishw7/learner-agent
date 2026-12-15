@@ -39,6 +39,9 @@ export default function MemoryPage() {
   const [editForm, setEditForm] = useState({ content: '', importance: 0.5 })
   const [deleteTarget, setDeleteTarget] = useState<Memory | null>(null)
   const [saving, setSaving] = useState(false)
+  const [inspectQuery, setInspectQuery] = useState('')
+  const [inspectResults, setInspectResults] = useState<Memory[]>([])
+  const [inspecting, setInspecting] = useState(false)
 
   const loadProfile = useCallback(() => {
     api.get<{ profile: Profile }>('/profile').then((data) => { setProfile(data.profile); setDisplayName(data.profile.display_name) }).catch(() => undefined)
@@ -139,6 +142,22 @@ export default function MemoryPage() {
     const needle = search.toLowerCase()
     return memories.filter((memory) => memory.content.toLowerCase().includes(needle))
   }, [memories, search])
+
+  const inspect = async () => {
+    const targetProject = Number(projectFilter || projects[0]?.id || 0)
+    if (!targetProject || !inspectQuery.trim()) return
+    setInspecting(true)
+    try {
+      const data = await api.get<{ results: Memory[] }>(
+        `/projects/${targetProject}/memory/search?q=${encodeURIComponent(inspectQuery)}`,
+      )
+      setInspectResults(data.results)
+    } catch (err) {
+      toast('Retrieval test failed', { description: err instanceof Error ? err.message : undefined, tone: 'error' })
+    } finally {
+      setInspecting(false)
+    }
+  }
 
   const layerCounts = useMemo(() => {
     const counts: Record<string, number> = {}
@@ -255,6 +274,42 @@ export default function MemoryPage() {
             <p className="mt-3 text-[10px] leading-4 text-muted">
               Memory is isolated per project by default. Only explicit project links allow cross-project retrieval, and only when asked for.
             </p>
+          </Card>
+
+          <Card className="p-5">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Retrieval inspector</p>
+            <p className="mt-1 text-[10px] leading-4 text-muted">
+              Query the memory engine and see why each result ranked where it did. Uses the selected project (or the first project).
+            </p>
+            <form onSubmit={(event) => { event.preventDefault(); void inspect() }} className="mt-2 flex gap-2">
+              <Input value={inspectQuery} onChange={(event) => setInspectQuery(event.target.value)} placeholder="e.g. dative article confusion" className="h-8 text-xs" aria-label="Retrieval query" />
+              <Button type="submit" size="sm" variant="secondary" loading={inspecting}>Test</Button>
+            </form>
+            {inspectResults.length > 0 && (
+              <ul className="mt-3 space-y-2">
+                {inspectResults.map((result) => (
+                  <li key={result.id} className="rounded-lg border border-border bg-surface-2/25 p-2.5">
+                    <p className="line-clamp-2 text-[10px] leading-4 text-ink">{result.content}</p>
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      <Badge tone="accent">score {result.score?.toFixed(3)}</Badge>
+                      {result.explain && (
+                        <>
+                          <Badge>fts {result.explain.fts.toFixed(2)}</Badge>
+                          <Badge>vector {result.explain.vector.toFixed(2)}</Badge>
+                          <Badge>recency {result.explain.recency.toFixed(2)}</Badge>
+                          <Badge>importance {result.explain.importance.toFixed(2)}</Badge>
+                          <Badge tone="outline">{result.explain.project_scope}</Badge>
+                        </>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {inspectResults.length === 0 && inspectQuery && !inspecting && (
+              <p className="mt-2 text-[10px] text-muted">No results yet. Run a query to inspect ranking.</p>
+            )}
+            <p className="mt-2 font-mono text-[9px] leading-4 text-muted">score = .45·fts + .40·vector + .10·recency + .05·importance</p>
           </Card>
         </div>
       </div>
