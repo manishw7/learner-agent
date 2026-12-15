@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ArchiveRestore, ArrowRight, CalendarClock, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { ArchiveRestore, ArrowRight, CalendarClock, GraduationCap, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { api } from '../lib/api'
 import { useApp } from '../context/AppContext'
 import type { DashboardData, Project } from '../lib/types'
@@ -26,7 +26,7 @@ const EXAMPLES = [
 ]
 
 export default function Projects() {
-  const { projects, refreshProjects } = useApp()
+  const { projects, refreshProjects, toast } = useApp()
   const [stats, setStats] = useState<Record<number, { progress: number; mastery: number; due: number }>>({})
   const [showArchived, setShowArchived] = useState(false)
   const [archived, setArchived] = useState<Project[]>([])
@@ -38,14 +38,24 @@ export default function Projects() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Project | null>(null)
+  const [ieltsOpen, setIeltsOpen] = useState(false)
+  const [ieltsBusy, setIeltsBusy] = useState(false)
+  const [ieltsForm, setIeltsForm] = useState({
+    name: 'IELTS Academic', target_overall: 7, test_date: '', weekly_hours: 6,
+    current_ability: '', intensity: 'balanced', previous_results: '',
+    bands: { listening: '', reading: '', writing: '', speaking: '' },
+  })
   const navigate = useNavigate()
 
   useEffect(() => {
-    if (searchParams.get('new') === '1') {
-      setOpen(true)
-      searchParams.delete('new')
-      setSearchParams(searchParams, { replace: true })
-    }
+    const wantsProject = searchParams.get('new') === '1'
+    const wantsIelts = searchParams.get('ielts') === '1'
+    if (!wantsProject && !wantsIelts) return
+    if (wantsProject) setOpen(true)
+    if (wantsIelts) setIeltsOpen(true)
+    searchParams.delete('new')
+    searchParams.delete('ielts')
+    setSearchParams(searchParams, { replace: true })
   }, [searchParams, setSearchParams])
 
   useEffect(() => {
@@ -109,6 +119,35 @@ export default function Projects() {
     }
   }
 
+  const createIelts = async () => {
+    setIeltsBusy(true)
+    try {
+      const target_bands = Object.fromEntries(
+        Object.entries(ieltsForm.bands)
+          .filter(([, value]) => value !== '')
+          .map(([key, value]) => [key, Number(value)]),
+      )
+      const data = await api.post<{ project: Project }>('/ielts/projects', {
+        name: ieltsForm.name,
+        target_overall: Number(ieltsForm.target_overall),
+        target_bands,
+        test_date: ieltsForm.test_date || null,
+        weekly_hours: Number(ieltsForm.weekly_hours),
+        current_ability: ieltsForm.current_ability,
+        intensity: ieltsForm.intensity,
+        previous_results: ieltsForm.previous_results
+          .split('\n').map((line) => line.trim()).filter(Boolean).map((line) => ({ note: line })),
+      })
+      await refreshProjects()
+      setIeltsOpen(false)
+      navigate(`/projects/${data.project.id}/ielts`)
+    } catch (err) {
+      toast('Could not create the IELTS project', { description: err instanceof Error ? err.message : undefined, tone: 'error' })
+    } finally {
+      setIeltsBusy(false)
+    }
+  }
+
   const archive = async (project: Project) => {
     await api.post(`/projects/${project.id}/archive`)
     await refreshProjects()
@@ -137,7 +176,7 @@ export default function Projects() {
         eyebrow="Learning projects"
         title="Everything you're learning"
         description="Each project is its own workspace: separate curriculum, mistakes, memories and review queue. Nothing leaks between them unless you link them."
-        actions={<Button variant="primary" onClick={() => setOpen(true)}><Plus size={15} /> New project</Button>}
+        actions={<><Button variant="secondary" onClick={() => setIeltsOpen(true)}><GraduationCap size={15} /> Start IELTS</Button><Button variant="primary" data-tour="projects-create" onClick={() => setOpen(true)}><Plus size={15} /> New project</Button></>}
       />
 
       {activeCards.length === 0 ? (
@@ -275,6 +314,47 @@ export default function Projects() {
             </div>
           )}
           {error && <ErrorNotice message={error} />}
+        </div>
+      </Modal>
+
+      <Modal
+        open={ieltsOpen}
+        onClose={() => setIeltsOpen(false)}
+        title="Start IELTS Academic preparation"
+        description="Creates an IELTS project with a nine-branch Mastery Path, writing and speaking feedback, reading practice and a weekly plan."
+        size="lg"
+        footer={<><Button variant="ghost" onClick={() => setIeltsOpen(false)}>Cancel</Button><Button variant="primary" loading={ieltsBusy} onClick={() => void createIelts()}>Create IELTS project</Button></>}
+      >
+        <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Project name"><Input value={ieltsForm.name} onChange={(event) => setIeltsForm({ ...ieltsForm, name: event.target.value })} /></Field>
+            <Field label="Target overall band" hint="0-9. This is a goal, not a prediction."><Input type="number" min={0} max={9} step={0.5} value={ieltsForm.target_overall} onChange={(event) => setIeltsForm({ ...ieltsForm, target_overall: Number(event.target.value) })} /></Field>
+            <Field label="Test date (optional)"><Input type="date" value={ieltsForm.test_date} onChange={(event) => setIeltsForm({ ...ieltsForm, test_date: event.target.value })} /></Field>
+            <Field label="Weekly study hours"><Input type="number" min={0} max={60} step={1} value={ieltsForm.weekly_hours} onChange={(event) => setIeltsForm({ ...ieltsForm, weekly_hours: Number(event.target.value) })} /></Field>
+            <Field label="Intensity">
+              <Select value={ieltsForm.intensity} onChange={(event) => setIeltsForm({ ...ieltsForm, intensity: event.target.value })}>
+                <option value="light">Light</option><option value="balanced">Balanced</option><option value="intensive">Intensive</option>
+              </Select>
+            </Field>
+            <Field label="Current ability (self-declared)"><Input value={ieltsForm.current_ability} onChange={(event) => setIeltsForm({ ...ieltsForm, current_ability: event.target.value })} placeholder="e.g. comfortable with B2 reading" /></Field>
+          </div>
+          <Field label="Previous results (optional)" hint="One per line, e.g. '2025-10: overall 6.5'. Recorded as history only: your baseline comes from the diagnostic.">
+            <Textarea rows={2} value={ieltsForm.previous_results} onChange={(event) => setIeltsForm({ ...ieltsForm, previous_results: event.target.value })} placeholder="2025-10: overall 6.5, writing 6.0" />
+          </Field>
+          <div>
+            <p className="text-xs font-medium text-ink">Target individual bands (optional)</p>
+            <p className="mb-2 text-[10px] text-muted">These are goals. Your baseline comes from the diagnostic, not from these numbers.</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {(['listening', 'reading', 'writing', 'speaking'] as const).map((skill) => (
+                <Field key={skill} label={skill}>
+                  <Input type="number" min={0} max={9} step={0.5} value={ieltsForm.bands[skill]} onChange={(event) => setIeltsForm({ ...ieltsForm, bands: { ...ieltsForm.bands, [skill]: event.target.value } })} placeholder="–" />
+                </Field>
+              ))}
+            </div>
+          </div>
+          <div className="rounded-xl border border-warning/30 bg-warning/5 p-3 text-[10px] leading-4 text-muted">
+            All bands in this app are AI-estimated practice feedback from a local model, never an official IELTS score.
+          </div>
         </div>
       </Modal>
 

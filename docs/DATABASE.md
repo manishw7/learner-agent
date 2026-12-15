@@ -11,6 +11,7 @@ Versioned SQL files in `backend/app/migrations/`, applied in filename order insi
 | 1 | `001_init.sql` | Full initial schema, FTS indexes, triggers, default settings |
 | 2 | `002_session_lesson.sql` | `sessions.lesson_id` link + index |
 | 3 | `003_backup_indexing_reasoning.sql` | Document `content_hash`, `total_chunks`, `indexed_chunks`, `embedding_model` + index; `backup_retention` and `reasoning_mode` settings |
+| 4 | `004_learning_platform.sql` | Capability runs, mastery paths/nodes/edges/evidence, books/chapters/sections/progress, reading sessions/highlights, questions/attempts, skills, project frameworks and framework attempts, `sessions.context` |
 
 Adding a change: create `003_short_name.sql`, restart the app (or run the migration helper). Never edit an applied migration.
 
@@ -52,6 +53,15 @@ Adding a change: create `003_short_name.sql`, restart the app (or run the migrat
 - `memories` — layer (`learner`, `project`, `episodic`, `semantic`, `mistake`, `procedural`), content, importance, source, metadata.
 - `embeddings` — owner type/id, project, model, dimension, float32 vector blob. Used for memories and chunks.
 - `memory_fts` / `chunk_fts` — FTS5 (porter) mirrors maintained by triggers for memories/chunks.
+
+### Learning platform (v4)
+- `capability_runs` – capability name, status, input/output JSON, stages, duration, error.
+- `mastery_paths`, `mastery_nodes`, `mastery_edges`, `mastery_evidence` – prerequisite graph and evidence.
+- `books`, `book_chapters`, `book_sections`, `book_progress` – incremental study books with per-section citations.
+- `reading_sessions`, `reading_highlights` – reading position, progress and saved passages.
+- `questions`, `question_attempts` – the Question Bank, distinct from flashcards.
+- `skills` – local Markdown skills/personas with approval state.
+- `project_frameworks`, `framework_attempts` – IELTS configuration, baseline and graded attempts.
 
 ### Simulations and assessment
 - `simulations` — briefing, decision prompt, hidden outcome, criteria, basis (`fictional`/`source`).

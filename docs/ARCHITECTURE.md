@@ -97,3 +97,27 @@ Learner Python runs as a separate process in a fresh workdir. On macOS, Seatbelt
 - Learner Python runs in a separate process with a temp cwd, isolated interpreter, rlimits, a wall-clock timeout and process-group kill. On macOS, `sandbox-exec` denies network and personal files outside the workdir when available. See [known limitations](KNOWN_LIMITATIONS.md).
 - File uploads are extension-whitelisted, size-capped and stored under `data/uploads` with generated names.
 - Backups are plain SQLite files; restoring verifies integrity and creates a safety backup first.
+
+
+## Third-iteration layers
+
+```
+UI (React) → capability registry → services → SQLite
+                   │
+                   ├─ Mastery Path engine (graph + evidence gate)
+                   ├─ Book engine (incremental, citation-validated)
+                   ├─ Immersive reading (split view + Little Tutor session)
+                   ├─ Question Bank (dedupe, attempts, routing)
+                   ├─ Skills/personas (approved local Markdown only)
+                   └─ IELTS framework (bands, plan, mock structure)
+```
+
+- **Capabilities** are declarative manifests with an input schema, required context, tools, stages, output schema, persistence, error recovery, permissions and reasoning requirement. `services/capabilities.py` validates input, persists a run (`capability_runs`), executes a handler and records stages/duration/failure.
+- **Mastery Paths** store nodes and prerequisite edges in SQLite. The model drafts and explains; Python validates the DAG, computes recency-weighted mastery with a confidence cap, separates demonstrated from verified, and links evidence from exercises and FSRS cards.
+- **Books** generate an outline and then one section at a time, retrieving only relevant chunks. Citation markers are validated against the supplied excerpts before being replaced with real `[Document, page]` citations.
+- **Immersive reading** reuses the teaching session model with a JSON `context` (document, page, selection), so the Little Tutor inherits the exact passage and stays grounded. Highlights and reading progress are separate lightweight tables.
+- **Question Bank** is a distinct store from flashcards, with SHA-256 fingerprints of normalised text, attempts, review status and conversions into exercises, FSRS cards and exams.
+- **Skills** are Markdown stored in SQLite (so backups include them). Imported skills are unapproved by default and are never loaded into prompts until approved; no skill content is ever executed.
+- **IELTS** is a framework on top of projects: config and baseline JSON, a deterministic nine-branch mastery blueprint, criterion-based writing/speaking evaluation, reading/listening generation into the Question Bank, revision cards, a weighted weekly plan and a timed mock structure. Percentages are never converted into bands.
+- **Guided tours** are data-driven overlays that navigate the real routes and spotlight real elements; progress is stored locally.
+- **Streaming** uses a worker thread with its own connection and an async SSE reader, so cancellation persists a partial answer exactly once.

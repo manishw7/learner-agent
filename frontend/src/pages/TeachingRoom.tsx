@@ -394,7 +394,7 @@ export default function TeachingRoom() {
           </div>
         </div>
 
-        <div className="border-t border-border bg-surface p-3 sm:p-4">
+        <div data-tour="teaching-composer" className="border-t border-border bg-surface p-3 sm:p-4">
           {session && !session.ended_at ? (
             <div className="mx-auto max-w-3xl">
               <div className="flex items-end gap-2 rounded-xl border border-border bg-surface-2/50 p-2 focus-within:border-accent/40">

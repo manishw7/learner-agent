@@ -20,6 +20,7 @@ class SessionCreate(BaseModel):
     mode: str = "socratic"
     title: str | None = Field(None, max_length=200)
     lesson_id: int | None = None
+    skill_id: int | None = None
 
 
 class MessageCreate(BaseModel):
@@ -35,8 +36,10 @@ def list_sessions(conn: Db, project_id: int) -> dict:
 
 @router.post("/projects/{project_id}/sessions", status_code=201)
 def create_session(conn: Db, project_id: int, payload: SessionCreate) -> dict:
+    context = {"skill_id": payload.skill_id} if payload.skill_id else None
     return {"session": teaching.create_session(
-        conn, project_id, mode=payload.mode, title=payload.title, lesson_id=payload.lesson_id
+        conn, project_id, mode=payload.mode, title=payload.title, lesson_id=payload.lesson_id,
+        context=context,
     )}
 
 

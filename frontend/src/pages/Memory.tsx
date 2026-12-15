@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Brain, Download, Pencil, Plus, Search, Trash2, UserRound, X } from 'lucide-react'
+import { Brain, Download, Link2, Pencil, Plus, Search, Trash2, UserRound, X } from 'lucide-react'
 import { api } from '../lib/api'
 import { useApp } from '../context/AppContext'
 import type { Memory } from '../lib/types'
@@ -42,6 +42,13 @@ export default function MemoryPage() {
   const [inspectQuery, setInspectQuery] = useState('')
   const [inspectResults, setInspectResults] = useState<Memory[]>([])
   const [inspecting, setInspecting] = useState(false)
+  const [evidenceData, setEvidenceData] = useState<{
+    memory: Memory
+    origin: string
+    origin_label: string
+    evidence: { type: string; id: number | null; title: string; detail: string; created_at: string | null; route: string | null }[]
+    influence: Record<string, unknown>
+  } | null>(null)
 
   const loadProfile = useCallback(() => {
     api.get<{ profile: Profile }>('/profile').then((data) => { setProfile(data.profile); setDisplayName(data.profile.display_name) }).catch(() => undefined)
@@ -137,6 +144,15 @@ export default function MemoryPage() {
     await loadMemories()
   }
 
+  const openEvidence = async (memoryId: number) => {
+    try {
+      const data = await api.get<NonNullable<typeof evidenceData>>(`/memories/${memoryId}/evidence`)
+      setEvidenceData(data)
+    } catch (err) {
+      toast('Could not load evidence', { description: err instanceof Error ? err.message : undefined, tone: 'error' })
+    }
+  }
+
   const filtered = useMemo(() => {
     if (!search.trim()) return memories
     const needle = search.toLowerCase()
@@ -207,7 +223,7 @@ export default function MemoryPage() {
           ) : (
             <ul className="space-y-2">
               {filtered.map((memory) => (
-                <li key={memory.id} className="group rounded-xl border border-border bg-surface p-3.5 shadow-soft">
+                <li key={memory.id} data-memory-id={memory.id} className="group rounded-xl border border-border bg-surface p-3.5 shadow-soft">
                   <div className="flex items-start gap-2">
                     <div className="min-w-0 flex-1">
                       <p className="text-[12px] leading-5 text-ink">{memory.content}</p>
@@ -220,6 +236,7 @@ export default function MemoryPage() {
                       </div>
                     </div>
                     <div className="flex shrink-0 gap-0.5 opacity-50 transition group-hover:opacity-100">
+                      <button onClick={() => void openEvidence(memory.id)} className="rounded-md p-1 text-muted hover:bg-surface-2 hover:text-ink" aria-label="Memory evidence"><Link2 size={12} /></button>
                       <button onClick={() => { setEditing(memory); setEditForm({ content: memory.content, importance: memory.importance }) }} className="rounded-md p-1 text-muted hover:bg-surface-2 hover:text-ink" aria-label="Edit memory"><Pencil size={12} /></button>
                       <button onClick={() => setDeleteTarget(memory)} className="rounded-md p-1 text-muted hover:bg-surface-2 hover:text-danger" aria-label="Delete memory"><Trash2 size={12} /></button>
                     </div>
@@ -355,6 +372,74 @@ export default function MemoryPage() {
           </Field>
           <p className="text-[10px] text-muted">Editing re-embeds the memory locally when embeddings are available.</p>
         </div>
+      </Modal>
+
+      <Modal
+        open={evidenceData !== null}
+        onClose={() => setEvidenceData(null)}
+        title="Memory evidence"
+        description="What is remembered, why, and what supports it."
+        size="lg"
+      >
+        {evidenceData && (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-border p-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Badge tone="accent">{evidenceData.memory.layer}</Badge>
+                <Badge tone="outline">{evidenceData.origin_label}</Badge>
+                <span className="text-[10px] text-muted">importance {evidenceData.memory.importance.toFixed(1)} · {formatDateTime(evidenceData.memory.created_at)}</span>
+              </div>
+              <p className="mt-2 text-[12px] leading-6 text-ink">{evidenceData.memory.content}</p>
+            </div>
+            {evidenceData.evidence.length > 0 && (
+              <div className="rounded-xl border border-border bg-surface-2/20 p-2">
+                <svg viewBox="0 0 460 150" className="w-full" role="img" aria-label="Memory evidence graph">
+                  <circle cx="230" cy="75" r="30" fill="hsl(var(--accent-soft))" stroke="hsl(var(--accent))" strokeWidth="1.5" />
+                  <text x="230" y="72" textAnchor="middle" fontSize="9" fill="hsl(var(--ink))">memory</text>
+                  <text x="230" y="84" textAnchor="middle" fontSize="8" fill="hsl(var(--muted))">{evidenceData.memory.layer}</text>
+                  {evidenceData.evidence.slice(0, 6).map((link, index, list) => {
+                    const angle = (Math.PI * 2 * index) / Math.max(1, list.length) - Math.PI / 2
+                    const x = 230 + Math.cos(angle) * 150
+                    const y = 75 + Math.sin(angle) * 52
+                    return (
+                      <g key={index}>
+                        <line x1="230" y1="75" x2={x} y2={y} stroke="hsl(var(--border))" strokeWidth="1" />
+                        <rect x={x - 42} y={y - 11} width="84" height="22" rx="6" fill="hsl(var(--surface))" stroke="hsl(var(--border))" />
+                        <text x={x} y={y + 3} textAnchor="middle" fontSize="8.5" fill="hsl(var(--ink))">{link.type}{link.id ? ` #${link.id}` : ''}</text>
+                      </g>
+                    )
+                  })}
+                </svg>
+              </div>
+            )}
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">Underlying evidence</p>
+              {evidenceData.evidence.length === 0 ? <p className="mt-1 text-[11px] text-muted">No directly linked records: this is a standalone memory.</p> : (
+                <ul className="mt-1 space-y-1.5">
+                  {evidenceData.evidence.map((link, index) => (
+                    <li key={index} className="rounded-lg border border-border bg-surface-2/25 p-2.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge tone="outline">{link.type}</Badge>
+                        {link.created_at && <span className="text-[9px] text-muted">{formatDateTime(link.created_at)}</span>}
+                        {link.route && <a href={link.route} className="ml-auto text-[10px] text-accent hover:underline">Open →</a>}
+                      </div>
+                      <p className="mt-1 text-[11px] font-medium text-ink">{link.title}</p>
+                      {link.detail && <p className="mt-0.5 line-clamp-3 text-[10px] leading-4 text-muted">{link.detail}</p>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div className="rounded-xl border border-border p-3">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">How it influences teaching</p>
+              <p className="mt-1 text-[11px] leading-5 text-muted">
+                Scope: {String(evidenceData.influence.project_scope)} · retrieved by hybrid ranking
+                (FTS 0.45, vector 0.40, recency 0.10, importance 0.05) and injected into teaching context before a reply.
+              </p>
+              <p className="mt-1 text-[10px] text-muted">Last retrieved: {evidenceData.memory.last_used_at ? formatDateTime(evidenceData.memory.last_used_at) : 'never'}</p>
+            </div>
+          </div>
+        )}
       </Modal>
 
       <ConfirmDialog

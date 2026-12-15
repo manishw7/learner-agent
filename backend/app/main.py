@@ -10,18 +10,26 @@ from fastapi.staticfiles import StaticFiles
 
 from . import config, db
 from .routers import (
+    books,
+    capabilities,
     curriculum,
     dashboard,
     diagnostic,
     flashcards,
+    help,
+    ielts,
     library,
+    mastery,
     memory,
     mistakes,
     practice,
     projects,
+    questions,
+    reading,
     search,
     settings,
     simulations,
+    skills,
     system,
     teaching,
 )
@@ -53,6 +61,7 @@ def create_app() -> FastAPI:
     for router in (
         system, projects, dashboard, curriculum, diagnostic, teaching, practice,
         flashcards, mistakes, library, simulations, settings, memory, search,
+        mastery, capabilities, questions, books, reading, skills, ielts, help,
     ):
         app.include_router(router.router)
 

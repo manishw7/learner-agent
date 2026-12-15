@@ -149,6 +149,7 @@ def create_session(
     mode: str = "socratic",
     title: str | None = None,
     lesson_id: int | None = None,
+    context: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     project.get_project(conn, project_id)
     if mode not in MODES:
@@ -159,8 +160,8 @@ def create_session(
             raise ValueError("Lesson not found in this project")
         title = title or f"Lesson: {row['title']}"
     cursor = conn.execute(
-        "INSERT INTO sessions(project_id, mode, title, started_at, lesson_id) VALUES(?,?,?,?,?)",
-        (project_id, mode, (title or MODES[mode]["label"])[:200], now_iso(), lesson_id),
+        "INSERT INTO sessions(project_id, mode, title, started_at, lesson_id, context) VALUES(?,?,?,?,?,?)",
+        (project_id, mode, (title or MODES[mode]["label"])[:200], now_iso(), lesson_id, json_dumps(context or {})),
     )
     conn.commit()
     return get_session(conn, int(cursor.lastrowid))
@@ -174,6 +175,7 @@ def get_session(conn: sqlite3.Connection, session_id: int) -> dict[str, Any]:
     if not row:
         raise ValueError("Session not found")
     result = dict(row)
+    result["context"] = json_loads(result.get("context"), {})
     result["messages"] = [
         {**dict(message), "meta": json_loads(message["meta"], {})}
         for message in conn.execute(
@@ -225,9 +227,60 @@ def _lesson_context(conn: sqlite3.Connection, lesson_id: int | None) -> str:
     )
 
 
+def _session_context(conn: sqlite3.Connection, context: dict[str, Any]) -> str:
+    parts: list[str] = []
+    node_id = context.get("mastery_node_id")
+    if node_id:
+        node = conn.execute(
+            "SELECT name, explanation, objectives, diagnostic_question FROM mastery_nodes WHERE id = ?", (int(node_id),)
+        ).fetchone()
+        if node:
+            parts.append(
+                f"Mastery Path focus: {node['name']}\n"
+                f"Explanation: {node['explanation'][:1800]}\n"
+                f"Objectives: {node['objectives']}"
+            )
+    document_id = context.get("document_id")
+    if document_id:
+        document = conn.execute("SELECT title FROM documents WHERE id = ?", (int(document_id),)).fetchone()
+        if document:
+            page = context.get("page")
+            selection = str(context.get("selection") or "")[:2500]
+            parts.append(
+                f"Immersive reading: the learner has '{document['title']}' open"
+                + (f" on page {page}" if page else "") + ".\n"
+                + (f"Selected passage:\n\"{selection}\"\nStay grounded in this passage; cite the document and page." if selection else "")
+            )
+    skill_id = context.get("skill_id")
+    if skill_id:
+        skill = conn.execute(
+            "SELECT name, content, approved, enabled FROM skills WHERE id = ?", (int(skill_id),)
+        ).fetchone()
+        if skill and skill["approved"] and skill["enabled"]:
+            parts.append(f"Active skill/persona: {skill['name']}\n{skill['content'][:3000]}")
+    if context.get("ielts"):
+        parts.append(
+            "IELTS Academic context: give criterion-based feedback (Task Achievement/Response, Coherence & "
+            "Cohesion, Lexical Resource, Grammatical Range & Accuracy). Bands are AI estimates, never official."
+        )
+    book_id = context.get("book_id")
+    if book_id:
+        book = conn.execute("SELECT title FROM books WHERE id = ?", (int(book_id),)).fetchone()
+        chapter_id = context.get("chapter_id")
+        chapter = conn.execute("SELECT title, summary FROM book_chapters WHERE id = ?", (int(chapter_id),)).fetchone() if chapter_id else None
+        if book:
+            parts.append(
+                f"Interactive book: '{book['title']}'"
+                + (f", chapter '{chapter['title']}': {chapter['summary'][:600]}" if chapter else "")
+                + ". Answer in the context of this chapter; do not invent content it does not contain."
+            )
+    return "\n\n".join(parts)
+
+
 def _build_system(conn: sqlite3.Connection, session: sqlite3.Row, mode: str, hint_level: int, query: str) -> str:
     project_id = session["project_id"]
     lesson_text = _lesson_context(conn, session["lesson_id"])
+    context_text = _session_context(conn, json_loads(session["context"], {}))
     memory_context = memory.context_for_prompt(conn, project_id=project_id, query=query, limit=5)
     library_context = retrieval.context_for_prompt(conn, project_id=project_id, query=query, limit=3, max_chars=3000)
     return "\n\n".join(part for part in [
@@ -236,6 +289,7 @@ def _build_system(conn: sqlite3.Connection, session: sqlite3.Row, mode: str, hin
         f"Hint policy: {HINT_INSTRUCTIONS[hint_level]}",
         project.snapshot_for_prompt(conn, project_id),
         lesson_text,
+        context_text,
         memory_context,
         library_context,
         "You may call tools to look things up, save a mistake, search documents or check a calculation. "

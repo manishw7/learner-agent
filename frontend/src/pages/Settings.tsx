@@ -302,7 +302,7 @@ export default function Settings() {
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_1.2fr]">
-        <Card className="p-5">
+        <Card className="p-5" data-tour="settings-backup">
           <SectionHeading title="Backup & restore" description="Complete backups: SQLite snapshot, manifest with checksums, and your uploaded documents." />
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" loading={backingUp} onClick={() => void backup()}><Download size={13} /> Back up now</Button>

@@ -18,12 +18,13 @@ from .. import config
 from ..db import now_iso
 from . import activity, embeddings, ollama
 
+AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".ogg", ".webm"}
 ALLOWED_EXTENSIONS = {
     ".pdf", ".docx", ".pptx", ".md", ".markdown", ".txt", ".csv", ".html", ".htm",
     ".py", ".js", ".ts", ".tsx", ".jsx", ".java", ".c", ".cpp", ".h", ".go", ".rs",
     ".sql", ".json", ".yaml", ".yml", ".toml", ".sh",
-}
-TEXT_EXTENSIONS = ALLOWED_EXTENSIONS - {".pdf", ".docx", ".pptx"}
+} | AUDIO_EXTENSIONS
+TEXT_EXTENSIONS = ALLOWED_EXTENSIONS - {".pdf", ".docx", ".pptx"} - AUDIO_EXTENSIONS
 EMBED_BATCH_SIZE = 16
 
 
@@ -214,6 +215,8 @@ def create_document(
         raise LibraryError(f"Unsupported file type: {ext or 'unknown'}")
     if len(content) > config.MAX_UPLOAD_BYTES:
         raise LibraryError("File is larger than the 40 MB limit")
+    if ext in AUDIO_EXTENSIONS and len(content) > config.MAX_UPLOAD_BYTES:
+        raise LibraryError("Audio file is too large")
     digest = hashlib.sha256(content).hexdigest()
     _backfill_hashes(conn, project_id)
     existing = conn.execute(
@@ -277,6 +280,10 @@ def process_document(conn: sqlite3.Connection, document_id: int) -> None:
     """Parse, chunk and embed incrementally, persisting progress as it goes."""
     row = conn.execute("SELECT * FROM documents WHERE id = ?", (document_id,)).fetchone()
     if not row:
+        return
+    if row["ext"] in AUDIO_EXTENSIONS:
+        conn.execute("UPDATE documents SET status = 'media', error = NULL WHERE id = ?", (document_id,))
+        conn.commit()
         return
     path = stored_document_path(row["stored_path"])
     try:

@@ -44,9 +44,9 @@ Ten concurrent context requests completed in **90 ms** wall clock (SQLite WAL, t
 
 ## Test suite timings
 
-- Backend: 70 tests in ~3.7 s (offline, deterministic).
-- Browser: 16 Playwright journeys in ~22 s (deterministic Ollama stub, disposable database).
-- Frontend bundle: ~430 KB JavaScript (119 KB gzip), ~32 KB CSS (6.3 KB gzip).
+- Backend: 110 tests in ~5 s (offline, deterministic).
+- Browser: 24 Playwright journeys in ~30 s (deterministic Ollama stub, disposable database).
+- Frontend bundle: ~430 KB JavaScript (119 KB gzip), ~32 KB CSS (6.3 KB gzip). Mermaid is lazy-loaded only by the Visualize page (~0.7 MB + ELK ~1.5 MB uncompressed), which is the largest frontend cost and never loads on other pages.
 
 ## Resource behaviour
 

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   BarChart3,
@@ -9,16 +10,19 @@ import {
   Dumbbell,
   FolderKanban,
   GraduationCap,
+  HelpCircle,
   Layers,
   LayoutDashboard,
+  Lightbulb,
   Map,
   MessagesSquare,
   NotebookPen,
   RotateCcw,
   Settings,
+  Users,
+  Workflow,
   X,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
 import { cn } from '../../lib/utils'
 import { useApp } from '../../context/AppContext'
 import { useCurrentProject } from '../../hooks/useCurrentProject'
@@ -34,18 +38,12 @@ function BrandMark() {
   )
 }
 
-function SectionLabel({ children }: { children: React.ReactNode }) {
-  return <p className="px-3 pb-1 pt-5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted/70">{children}</p>
+function SectionLabel({ children, tour }: { children: React.ReactNode; tour?: string }) {
+  return <p data-tour={tour} className="px-3 pb-1 pt-4 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted/70">{children}</p>
 }
 
 function Item({
-  to,
-  icon,
-  label,
-  disabled,
-  onNavigate,
-  end,
-  badge,
+  to, icon, label, disabled, onNavigate, end, tour,
 }: {
   to: string
   icon: React.ReactNode
@@ -53,11 +51,11 @@ function Item({
   disabled?: boolean
   onNavigate?: () => void
   end?: boolean
-  badge?: React.ReactNode
+  tour?: string
 }) {
   if (disabled) {
     return (
-      <span className="flex cursor-not-allowed items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-muted/45" title="Select a learning project first">
+      <span data-tour={tour} className="flex cursor-not-allowed items-center gap-2.5 rounded-lg px-3 py-[7px] text-[12.5px] text-muted/45" title="Select a learning project first">
         {icon}
         {label}
       </span>
@@ -67,10 +65,11 @@ function Item({
     <NavLink
       to={to}
       end={end}
+      data-tour={tour}
       onClick={onNavigate}
       className={({ isActive }) =>
         cn(
-          'group flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors',
+          'group flex items-center gap-2.5 rounded-lg px-3 py-[7px] text-[12.5px] font-medium transition-colors',
           isActive ? 'bg-surface-2 text-ink' : 'text-muted hover:bg-surface-2/60 hover:text-ink',
         )
       }
@@ -79,7 +78,6 @@ function Item({
         <>
           <span className={cn('transition-colors', isActive ? 'text-accent' : 'text-muted group-hover:text-ink')}>{icon}</span>
           <span className="flex-1">{label}</span>
-          {badge}
         </>
       )}
     </NavLink>
@@ -92,15 +90,17 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const navigate = useNavigate()
   const location = useLocation()
   const [switcherOpen, setSwitcherOpen] = useState(false)
-  useEffect(() => setSwitcherOpen(false), [location.pathname])
   const active = projectId ?? currentProjectId
   const project = projects.find((item) => item.id === active) ?? null
   const base = project ? `/projects/${project.id}` : ''
+  const go = (path: string) => { navigate(path); onNavigate?.() }
+
+  useEffect(() => setSwitcherOpen(false), [location.pathname])
 
   return (
-    <aside className="flex h-full w-[252px] shrink-0 flex-col border-r border-border bg-surface/60">
-      <div className="flex items-center justify-between px-4 pb-3 pt-5">
-        <button onClick={() => { navigate('/'); onNavigate?.() }} className="flex items-center gap-2.5 rounded-lg text-left">
+    <aside data-tour="sidebar" className="flex h-full w-[252px] shrink-0 flex-col border-r border-border bg-surface/60">
+      <div className="flex items-center justify-between px-4 pb-2 pt-4">
+        <button onClick={() => go('/')} className="flex items-center gap-2.5 rounded-lg text-left">
           <BrandMark />
           <span>
             <span className="block font-display text-[17px] font-semibold leading-tight tracking-tight">Learner Agent</span>
@@ -112,7 +112,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         </button>
       </div>
 
-      <div className="relative px-3 pt-2">
+      <div className="relative px-3 pt-1">
         <button
           onClick={() => setSwitcherOpen((open) => !open)}
           aria-expanded={switcherOpen}
@@ -132,63 +132,72 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           <>
             <div className="fixed inset-0 z-20" onClick={() => setSwitcherOpen(false)} aria-hidden="true" />
             <div role="listbox" aria-label="Switch project" className="absolute left-3 right-3 top-[calc(100%+4px)] z-30 max-h-64 overflow-y-auto rounded-xl border border-border bg-surface p-1 shadow-lift">
-            {projects.length === 0 && (
-              <p className="px-2.5 py-2 text-[11px] text-muted">No projects yet.</p>
-            )}
-            {projects.map((entry) => (
-              <button
-                key={entry.id}
-                role="option"
-                aria-selected={entry.id === active}
-                onClick={() => { navigate(`/projects/${entry.id}`); setSwitcherOpen(false); onNavigate?.() }}
-                className={cn(
-                  'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[11px] transition',
-                  entry.id === active ? 'bg-surface-2 text-ink' : 'text-muted hover:bg-surface-2/60 hover:text-ink',
-                )}
-              >
-                <span className="min-w-0 flex-1 truncate">{entry.name}</span>
-                {entry.id === active && <Check size={12} className="shrink-0 text-accent" />}
+              {projects.length === 0 && <p className="px-2.5 py-2 text-[11px] text-muted">No projects yet.</p>}
+              {projects.map((entry) => (
+                <button
+                  key={entry.id}
+                  role="option"
+                  aria-selected={entry.id === active}
+                  onClick={() => { go(`/projects/${entry.id}`); setSwitcherOpen(false) }}
+                  className={cn(
+                    'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[11px] transition',
+                    entry.id === active ? 'bg-surface-2 text-ink' : 'text-muted hover:bg-surface-2/60 hover:text-ink',
+                  )}
+                >
+                  <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+                  {entry.id === active && <Check size={12} className="shrink-0 text-accent" />}
+                </button>
+              ))}
+              <div className="my-1 border-t border-border" />
+              <button onClick={() => { go('/projects'); setSwitcherOpen(false) }} className="w-full rounded-lg px-2.5 py-2 text-left text-[11px] text-muted transition hover:bg-surface-2/60 hover:text-ink">
+                All projects & creation…
               </button>
-            ))}
-            <div className="my-1 border-t border-border" />
-            <button
-              onClick={() => { navigate('/projects'); setSwitcherOpen(false); onNavigate?.() }}
-              className="w-full rounded-lg px-2.5 py-2 text-left text-[11px] text-muted transition hover:bg-surface-2/60 hover:text-ink"
-            >
-              All projects & creation…
-            </button>
             </div>
           </>
         )}
       </div>
 
       <nav className="flex-1 overflow-y-auto px-3 pb-4 no-scrollbar">
-        <SectionLabel>Workspace</SectionLabel>
-        <Item to="/" end icon={<LayoutDashboard size={15} />} label="Dashboard" onNavigate={onNavigate} />
+        <SectionLabel tour="nav-home">Home</SectionLabel>
+        <Item to="/" end icon={<LayoutDashboard size={15} />} label="Dashboard" onNavigate={onNavigate} tour="nav-dashboard" />
         <Item to="/today" icon={<CalendarCheck size={15} />} label="Today's learning" onNavigate={onNavigate} />
-        <Item to="/projects" icon={<FolderKanban size={15} />} label="My projects" onNavigate={onNavigate} />
+        <Item to="/projects" icon={<FolderKanban size={15} />} label="My projects" onNavigate={onNavigate} tour="nav-projects" />
 
-        <SectionLabel>This project</SectionLabel>
-        <Item to={project ? base : '/projects'} disabled={!project} end icon={<GraduationCap size={15} />} label="Overview" onNavigate={onNavigate} />
-        <Item to={project ? `${base}/teach` : '/projects'} disabled={!project} icon={<MessagesSquare size={15} />} label="Teaching room" onNavigate={onNavigate} />
-        <Item to={project ? `${base}/practice` : '/projects'} disabled={!project} icon={<Dumbbell size={15} />} label="Practice centre" onNavigate={onNavigate} />
+        <SectionLabel tour="nav-learning">Learning</SectionLabel>
         <Item to={project ? `${base}/curriculum` : '/projects'} disabled={!project} icon={<Map size={15} />} label="Curriculum" onNavigate={onNavigate} />
+        <Item to={project ? `${base}/mastery` : '/projects'} disabled={!project} icon={<GraduationCap size={15} />} label="Mastery Paths" onNavigate={onNavigate} tour="nav-mastery" />
+        <Item to={project ? `${base}/books` : '/projects'} disabled={!project} icon={<BookOpen size={15} />} label="Interactive books" onNavigate={onNavigate} tour="nav-books" />
+        <Item to={project ? `${base}/ielts` : '/projects'} disabled={!project} icon={<HelpCircle size={15} />} label="IELTS Academic" onNavigate={onNavigate} tour="nav-ielts" />
+
+        <SectionLabel tour="nav-practice">Practice</SectionLabel>
+        <Item to={project ? `${base}/questions` : '/projects'} disabled={!project} icon={<Layers size={15} />} label="Question Bank" onNavigate={onNavigate} tour="nav-questions" />
+        <Item to={project ? `${base}/practice` : '/projects'} disabled={!project} icon={<Dumbbell size={15} />} label="Practice centre" onNavigate={onNavigate} />
         <Item to={project ? `${base}/review` : '/projects'} disabled={!project} icon={<RotateCcw size={15} />} label="Review centre" onNavigate={onNavigate} />
-        <Item to={project ? `${base}/flashcards` : '/projects'} disabled={!project} icon={<Layers size={15} />} label="Flashcards" onNavigate={onNavigate} />
-        <Item to={project ? `${base}/library` : '/projects'} disabled={!project} icon={<BookOpen size={15} />} label="Knowledge library" onNavigate={onNavigate} />
-        <Item to={project ? `${base}/mistakes` : '/projects'} disabled={!project} icon={<NotebookPen size={15} />} label="Mistake journal" onNavigate={onNavigate} />
+        <Item to={project ? `${base}/flashcards` : '/projects'} disabled={!project} icon={<Layers size={15} />} label="Flashcards" onNavigate={onNavigate} tour="nav-flashcards" />
         <Item to={project ? `${base}/simulations` : '/projects'} disabled={!project} icon={<Compass size={15} />} label="Simulations" onNavigate={onNavigate} />
-        <Item to={project ? `${base}/analytics` : '/projects'} disabled={!project} icon={<BarChart3 size={15} />} label="Analytics" onNavigate={onNavigate} />
+
+        <SectionLabel tour="nav-knowledge">Knowledge</SectionLabel>
+        <Item to={project ? `${base}/library` : '/projects'} disabled={!project} icon={<BookOpen size={15} />} label="Library" onNavigate={onNavigate} tour="nav-library" />
+        <Item to={project ? `${base}/mistakes` : '/projects'} disabled={!project} icon={<NotebookPen size={15} />} label="Mistake journal" onNavigate={onNavigate} tour="nav-mistakes" />
+        <Item to="/memory" icon={<Brain size={15} />} label="Memory & profile" onNavigate={onNavigate} tour="nav-memory" />
+
+        <SectionLabel tour="nav-ai">AI workspace</SectionLabel>
+        <Item to={project ? `${base}/teach` : '/projects'} disabled={!project} icon={<MessagesSquare size={15} />} label="Teaching room" onNavigate={onNavigate} tour="nav-teaching" />
+        <Item to={project ? `${base}/research` : '/projects'} disabled={!project} icon={<BookOpen size={15} />} label="Research" onNavigate={onNavigate} tour="nav-research" />
+        <Item to={project ? `${base}/solve` : '/projects'} disabled={!project} icon={<Lightbulb size={15} />} label="Solve" onNavigate={onNavigate} tour="nav-solve" />
+        <Item to={project ? `${base}/visualize` : '/projects'} disabled={!project} icon={<Workflow size={15} />} label="Visualize" onNavigate={onNavigate} tour="nav-visualize" />
+        <Item to="/skills" icon={<Users size={15} />} label="Skills & personas" onNavigate={onNavigate} tour="nav-skills" />
+
+        <SectionLabel tour="nav-insights">Insights</SectionLabel>
+        <Item to={project ? `${base}/analytics` : '/analytics'} icon={<BarChart3 size={15} />} label="Analytics" onNavigate={onNavigate} tour="nav-analytics" />
+        <Item to="/help" icon={<HelpCircle size={15} />} label="Help & guides" onNavigate={onNavigate} />
 
         <SectionLabel>System</SectionLabel>
-        <Item to="/memory" icon={<Brain size={15} />} label="Memory & profile" onNavigate={onNavigate} />
-        <Item to="/settings" icon={<Settings size={15} />} label="Settings" onNavigate={onNavigate} />
+        <Item to="/settings" icon={<Settings size={15} />} label="Settings" onNavigate={onNavigate} tour="nav-settings" />
       </nav>
 
       <div className="border-t border-border px-4 py-3">
-        <p className="text-[10px] leading-4 text-muted">
-          Local-first. Your data stays in this project folder.
-        </p>
+        <p className="text-[10px] leading-4 text-muted">Local-first. Your data stays in this project folder.</p>
       </div>
     </aside>
   )

@@ -110,6 +110,7 @@ def generate_exercise(
     difficulty: str = "medium",
     topic: str = "",
     module_id: int | None = None,
+    mastery_node_id: int | None = None,
 ) -> dict[str, Any]:
     if kind not in KINDS:
         raise ValueError(f"Unknown exercise kind: {kind}")
@@ -166,6 +167,7 @@ def generate_exercise(
         "concepts": [str(item)[:120] for item in (data.get("concepts") or [])][:8],
         "assessment": assessment.public() if assessment else None,
         "calibration_warning": calibration_warning,
+        "mastery_node_id": mastery_node_id,
     }
     cursor = conn.execute(
         "INSERT INTO exercises(project_id, kind, difficulty, prompt, expected_answer, rubric, verification, created_at) "
@@ -326,6 +328,17 @@ def submit_attempt(
                  "Independent practice" if independent else "Practice with help")
         xp.mark_activity(conn, practice=1)
     conn.commit()
+    node_id = verification.get("mastery_node_id")
+    if node_id:
+        from . import mastery
+
+        try:
+            mastery.record_evidence(
+                conn, int(node_id), kind="practice", score=score, independent=independent,
+                source_type="exercise", source_id=exercise_id, note=feedback[:300],
+            )
+        except ValueError:
+            pass
     return {
         "attempt": dict(conn.execute("SELECT * FROM attempts WHERE id = ?", (attempt_cursor.lastrowid,)).fetchone()),
         "score": score,
@@ -355,6 +368,7 @@ def generate_flashcards(
     project_id: int,
     topic: str,
     count: int = 3,
+    extra_tags: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     from . import flashcards
 
@@ -388,7 +402,7 @@ def generate_flashcards(
         if card.get("front") and card.get("back"):
             created.append(flashcards.create_card(
                 conn, project_id=project_id, front=str(card["front"]), back=str(card["back"]),
-                source="ai", tags=[topic[:50]],
+                source="ai", tags=[topic[:50], *(extra_tags or [])],
             ))
     if not created:
         raise llm.LLMError("The model returned no usable flashcards")

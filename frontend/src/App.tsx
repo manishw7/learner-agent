@@ -17,6 +17,15 @@ import Simulations from './pages/Simulations'
 import Analytics from './pages/Analytics'
 import Settings from './pages/Settings'
 import MemoryPage from './pages/Memory'
+import Mastery from './pages/Mastery'
+import Books from './pages/Books'
+import BookReader from './pages/BookReader'
+import Questions from './pages/Questions'
+import Skills from './pages/Skills'
+import Ielts from './pages/Ielts'
+import Reading from './pages/Reading'
+import Workspace from './pages/Workspace'
+import Help from './pages/Help'
 
 function NotFound() {
   return (
@@ -46,8 +55,19 @@ export default function App() {
         <Route path="/projects/:projectId/mistakes" element={<Mistakes />} />
         <Route path="/projects/:projectId/simulations" element={<Simulations />} />
         <Route path="/projects/:projectId/analytics" element={<Analytics />} />
+        <Route path="/projects/:projectId/mastery" element={<Mastery />} />
+        <Route path="/projects/:projectId/books" element={<Books />} />
+        <Route path="/books/:bookId" element={<BookReader />} />
+        <Route path="/projects/:projectId/questions" element={<Questions />} />
+        <Route path="/projects/:projectId/ielts" element={<Ielts />} />
+        <Route path="/projects/:projectId/reading/:documentId" element={<Reading />} />
+        <Route path="/projects/:projectId/solve" element={<Workspace />} />
+        <Route path="/projects/:projectId/research" element={<Workspace />} />
+        <Route path="/projects/:projectId/visualize" element={<Workspace />} />
         <Route path="/analytics" element={<Analytics />} />
         <Route path="/memory" element={<MemoryPage />} />
+        <Route path="/skills" element={<Skills />} />
+        <Route path="/help" element={<Help />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="*" element={<NotFound />} />
       </Route>

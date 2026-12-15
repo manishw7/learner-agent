@@ -45,3 +45,16 @@ Honest list after the second iteration.
 - The Playwright suite runs against a deterministic Ollama stub, so it proves UI/orchestration behaviour, not model quality. Model quality is covered separately by `backend/evals`.
 - No i18n (English UI only).
 - The accessibility snapshot region of the in-app browser used during development did not expose some main content; automated checks rely on Playwright instead.
+
+
+## Third-iteration limits
+- Mastery estimates are simple recency-weighted accuracy with a confidence cap; they are not psychometric measurement. Verified means one independent assessment passed.
+- Book sections can be generated with zero validated citations; the app says so rather than inventing them. Long books are generated one section at a time.
+- IELTS bands are local-model estimates from criteria. They can be harsh or generous (a live run gave very low bands to a short, repetitive essay). The evidence is shown so you can judge it. No official score exists.
+- IELTS speaking pronunciation is never assessed; no local speech model is configured. Audio can be stored and played, but not transcribed.
+- IELTS Task 1 images are text prompts only; there is no vision model.
+- The IELTS mock is a timed practice structure; it does not produce a four-skill official-style band.
+- The generic exam capability grades answers through the Question Bank; reading-accuracy style results are not bands.
+- Mermaid is a large lazy-loaded dependency; the Visualize page is heavier than the rest of the app.
+- Guided tours highlight real UI but are not a fully interactive sandbox: some steps explain while others navigate.
+- The Ollama stub used by Playwright verifies UI/orchestration, not model quality.

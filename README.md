@@ -19,6 +19,11 @@ It runs entirely on your machine. Inference is local (Ollama + Qwen 3.5 9B), dat
 - **Decision simulations** that withhold the outcome until you commit to a decision, a prediction, risks and missing information.
 - **Analytics** that never conflate self-reported confidence, observed accuracy, AI-estimated mastery and independently verified performance.
 - **Gamification** for real learning events: reviews, independent practice, corrected mistakes, assessments.
+- **Capability layer** above the tool registry (chat, ask-questions, quiz, practice, exam, solve, local research, visualize, mastery path, course study, immersive reading) with persisted runs.
+- **Mastery Paths**: editable prerequisite graphs of knowledge points with evidence-based status and FSRS-linked reviews.
+- **Interactive books and immersive reading**: structured books from your documents with validated citations, split-screen reading and a selection-aware Little Tutor.
+- **Question Bank**, **Skills & personas**, and an **IELTS Academic template** with a nine-branch mastery path, criterion-based writing/speaking feedback, reading/listening generation, revisions, a weekly plan and a timed mock structure.
+- **Guided in-app tours** for the application and for IELTS preparation.
 - **Complete local backups**: SQLite snapshot + uploaded documents + manifest with SHA-256 checksums, verified restore, rotation.
 
 ## Requirements
@@ -64,8 +69,8 @@ For frontend development with hot reload:
 ## Tests
 
 ```bash
-cd backend && ../.venv/bin/python -m pytest -q          # 70 offline backend tests
-cd frontend && npx playwright test                      # 16 browser journeys (Chrome, stub model)
+cd backend && ../.venv/bin/python -m pytest -q          # 110 offline backend tests
+cd frontend && npx playwright test                      # 24 browser journeys (Chrome, stub model)
 PYTHONPATH=backend ./.venv/bin/python -m evals.run_evals --offline   # deterministic teaching evals
 ```
 

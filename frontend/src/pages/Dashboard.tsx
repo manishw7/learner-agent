@@ -98,14 +98,16 @@ export default function Dashboard() {
       ) : (
         <div className="space-y-6">
           <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr]">
-            <DailyPlanCard
-              plan={data?.plan ?? null}
-              minutes={minutes}
-              onMinutesChange={setMinutes}
-              loading={loading}
-              showProject
-              projectNames={Object.fromEntries(projects.map((project) => [project.id, project.name]))}
-            />
+            <div data-tour="dashboard-plan">
+              <DailyPlanCard
+                plan={data?.plan ?? null}
+                minutes={minutes}
+                onMinutesChange={setMinutes}
+                loading={loading}
+                showProject
+                projectNames={Object.fromEntries(projects.map((project) => [project.id, project.name]))}
+              />
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <Card className="p-4">
                 <div className="flex items-center justify-between text-muted"><Flame size={15} /><span className="text-[10px] uppercase tracking-wider">Streak</span></div>

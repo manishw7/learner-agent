@@ -1,15 +1,22 @@
 import { test as base, expect } from '@playwright/test'
 
+type Options = { onboarding: boolean }
 type ExtraFixtures = { consoleErrors: string[] }
 
 /**
  * Fails any test that produced browser console errors, uncaught exceptions or
- * 5xx responses. Network aborts caused by the learner pressing Stop are not
- * errors and are not collected here.
+ * 5xx responses. The first-run welcome dialog is suppressed unless a test opts
+ * in with `test.use({ onboarding: true })`.
  */
-export const test = base.extend<ExtraFixtures>({
+export const test = base.extend<Options & ExtraFixtures>({
+  onboarding: [false, { option: true }],
   consoleErrors: [
-    async ({ page }, use) => {
+    async ({ page, onboarding }, use) => {
+      if (!onboarding) {
+        await page.addInitScript(() => {
+          try { localStorage.setItem('learner.onboarded', '1') } catch { /* about:blank */ }
+        })
+      }
       const errors: string[] = []
       page.on('console', (message) => {
         if (message.type() === 'error') errors.push(message.text())

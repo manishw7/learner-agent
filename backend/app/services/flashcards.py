@@ -161,6 +161,12 @@ def review(conn: sqlite3.Connection, card_id: int, rating: int) -> dict[str, Any
     xp.award(conn, row["project_id"], "review", XP_BY_RATING[rating], f"Reviewed a card ({state_after})")
     xp.mark_activity(conn, reviews=1)
     conn.commit()
+    from . import mastery
+
+    try:
+        mastery.record_review_evidence(conn, card_id, rating)
+    except ValueError:
+        pass
     updated = conn.execute("SELECT * FROM flashcards WHERE id = ?", (card_id,)).fetchone()
     return {
         **serialize_card(updated),

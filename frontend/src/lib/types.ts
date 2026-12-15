@@ -402,3 +402,227 @@ export interface SettingsData {
   database: string
   privacy: Record<string, boolean | string>
 }
+
+// ---------------------------------------------------------------------------
+// Iteration 3: mastery paths, books, reading, question bank, skills, IELTS
+// ---------------------------------------------------------------------------
+
+export interface MasteryPrerequisite { id: number; name: string; status: string }
+
+export interface MasteryEvidence {
+  id: number
+  node_id: number
+  kind: string
+  score: number
+  independent: number
+  source_type: string
+  source_id: number | null
+  note: string
+  created_at: string
+}
+
+export interface MasteryNode {
+  id: number
+  path_id: number
+  project_id: number
+  name: string
+  explanation: string
+  kind: 'memory' | 'concept' | 'procedure' | 'design'
+  objectives: string[]
+  related: string[]
+  resources: string[]
+  diagnostic_question: string
+  status: 'not_started' | 'learning' | 'needs_revision' | 'demonstrated' | 'verified'
+  mastery_estimate: number
+  verified: number
+  learner_override: number
+  order_index: number
+  prerequisites: MasteryPrerequisite[]
+  dependents: MasteryPrerequisite[]
+  locked: boolean
+  evidence?: MasteryEvidence[]
+  cards?: { id: number; front: string; back: string; due: string; state: string; tags: string }[]
+  questions?: { id: number; question: string; question_type: string; difficulty: string; review_status: string }[]
+}
+
+export interface MasteryPath {
+  id: number
+  project_id: number
+  title: string
+  objective: string
+  status: string
+  created_at: string
+  updated_at: string
+  nodes: MasteryNode[]
+  edges: { from: number; to: number }[]
+  stats: Record<string, number>
+}
+
+export interface MasteryPathSummary {
+  id: number
+  project_id: number
+  title: string
+  objective: string
+  status: string
+  created_at: string
+  node_count: number
+  verified_count: number
+  average_mastery: number
+}
+
+export interface BookCitation {
+  document_id: number
+  title: string
+  page: number | null
+  section: string | null
+  location: string
+}
+
+export interface BookSection {
+  id: number
+  chapter_id: number
+  book_id: number
+  project_id: number
+  title: string
+  content?: string
+  citations: BookCitation[]
+  status: 'pending' | 'generating' | 'ready' | 'error'
+  order_index: number
+  updated_at: string
+}
+
+export interface BookChapter {
+  id: number
+  book_id: number
+  project_id: number
+  title: string
+  summary: string
+  order_index: number
+  sections: BookSection[]
+}
+
+export interface Book {
+  id: number
+  project_id: number
+  title: string
+  description: string
+  status: 'outline' | 'generating' | 'ready'
+  source_document_ids: number[]
+  toc: string[]
+  created_at: string
+  updated_at: string
+  chapters: BookChapter[]
+  progress: { sections_read: number; last_section_id: number | null; total_sections: number; ready_sections: number; ratio: number }
+  section_count?: number
+  ready_count?: number
+  sections_read?: number
+}
+
+export interface QuestionItem {
+  id: number
+  project_id: number
+  question: string
+  question_type: string
+  difficulty: string
+  subject: string
+  topic: string
+  reference_answer: string
+  explanation: string
+  tags: string[]
+  source_kind: string
+  source_id: number | null
+  source_document_id: number | null
+  review_status: 'new' | 'learning' | 'review' | 'mastered'
+  created_at: string
+  updated_at: string
+  attempt_count?: number
+  average_score?: number
+  last_attempt_at?: string | null
+  duplicate?: boolean
+  attempts?: {
+    id: number; answer: string; score: number; correctness: number | null
+    confidence: number | null; feedback: string; hint_level: number; created_at: string
+  }[]
+}
+
+export interface Skill {
+  id: number
+  name: string
+  description: string
+  content: string
+  persona: number
+  approved: number
+  enabled: number
+  builtin: number
+  created_at: string
+  updated_at: string
+}
+
+export interface CapabilityManifest {
+  name: string
+  label: string
+  description: string
+  purpose: string
+  required_context: string[]
+  tools: string[]
+  stages: string[]
+  input_schema: Record<string, unknown>
+  output_schema: Record<string, unknown>
+  persistence: string
+  error_recovery: string
+  permissions: string[]
+  reasoning: 'fast' | 'deep' | 'either'
+}
+
+export interface CapabilityRun {
+  run_id: number
+  capability: string
+  output: Record<string, unknown>
+  stages: string[]
+  duration_ms: number
+}
+
+export interface CapabilityRunSummary {
+  id: number
+  capability: string
+  status: string
+  stages: string[]
+  duration_ms: number
+  error: string | null
+  created_at: string
+  completed_at: string | null
+}
+
+export interface IeltsAttempt {
+  id: number
+  kind: string
+  prompt: string
+  scores: {
+    bands?: Record<string, number | null>
+    overall_estimated?: number | null
+    official?: boolean
+    word_count?: number
+    [key: string]: unknown
+  }
+  created_at: string
+}
+
+export interface IeltsView {
+  project: Project
+  config: {
+    target_overall: number
+    target_bands: Record<string, number>
+    test_date: string | null
+    weekly_hours: number
+    current_ability: string
+    previous_results: Record<string, unknown>[]
+    intensity: string
+    note: string
+  }
+  baseline: Record<string, unknown>
+  mastery_path: MasteryPath | null
+  attempts: IeltsAttempt[]
+  question_stats: Record<string, number>
+  flashcards: { total: number; due: number }
+  disclaimer: string
+}
