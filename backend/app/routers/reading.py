@@ -13,11 +13,11 @@ router = APIRouter(prefix="/api", tags=["reading"])
 MEDIA_TYPES = {
     ".pdf": "application/pdf",
     ".txt": "text/plain; charset=utf-8",
-    ".md": "text/markdown; charset=utf-8",
-    ".markdown": "text/markdown; charset=utf-8",
-    ".html": "text/html; charset=utf-8",
-    ".htm": "text/html; charset=utf-8",
-    ".csv": "text/csv; charset=utf-8",
+    ".md": "text/plain; charset=utf-8",
+    ".markdown": "text/plain; charset=utf-8",
+    ".html": "text/plain; charset=utf-8",
+    ".htm": "text/plain; charset=utf-8",
+    ".csv": "text/plain; charset=utf-8",
     ".json": "application/json",
     ".mp3": "audio/mpeg",
     ".wav": "audio/wav",
@@ -25,6 +25,9 @@ MEDIA_TYPES = {
     ".ogg": "audio/ogg",
     ".webm": "audio/webm",
 }
+
+# Only formats that cannot execute script in the browser's origin are inline.
+INLINE_EXTENSIONS = {".pdf", ".mp3", ".wav", ".m4a", ".ogg", ".webm"}
 
 
 class ProgressUpdate(BaseModel):
@@ -68,7 +71,13 @@ def delete_highlight(conn: Db, highlight_id: int) -> dict:
 def document_file(conn: Db, document_id: int) -> FileResponse:
     path, ext, title = reading.stored_file(conn, document_id)
     media_type = MEDIA_TYPES.get(ext, "application/octet-stream")
-    return FileResponse(path, media_type=media_type, filename=f"{title}{ext}", content_disposition_type="inline")
+    inline = ext in INLINE_EXTENSIONS
+    return FileResponse(
+        path,
+        media_type=media_type,
+        filename=f"{title}{ext}",
+        content_disposition_type="inline" if inline else "attachment",
+    )
 
 
 @router.get("/documents/{document_id}/search")
