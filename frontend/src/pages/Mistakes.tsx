@@ -4,7 +4,7 @@ import { AlertTriangle, CheckCircle2, ChevronDown, Download, Layers, Pencil, Rot
 import { api } from '../lib/api'
 import { useApp } from '../context/AppContext'
 import type { Mistake } from '../lib/types'
-import { PageHeader, SectionHeading } from '../components/ui/Page'
+import { PageHeader } from '../components/ui/Page'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Badge, EmptyState, ErrorNotice, LoadingBlock } from '../components/ui/Feedback'

@@ -17,13 +17,12 @@ import {
 } from 'lucide-react'
 import { api } from '../lib/api'
 import { useApp } from '../context/AppContext'
-import type { Document } from '../lib/types'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Badge, EmptyState, ErrorNotice, LoadingBlock, ProgressBar } from '../components/ui/Feedback'
-import { Field, Input, Select, Textarea } from '../components/ui/Form'
+import { Field, Select, Textarea } from '../components/ui/Form'
 import { Markdown } from '../components/ui/Markdown'
-import { cn, formatDateTime } from '../lib/utils'
+import { cn } from '../lib/utils'
 
 interface ReadingChunk { id: number; content: string; page: number | null; section: string | null; order_index: number }
 interface ReadingSession {

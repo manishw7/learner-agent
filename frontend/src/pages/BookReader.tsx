@@ -131,7 +131,7 @@ export default function BookReader() {
   const linkMastery = async () => {
     if (!book) return
     try {
-      const data = await api.post<{ path: { id: number; title: string } }>(`/books/${book.id}/mastery-path`)
+      await api.post(`/books/${book.id}/mastery-path`)
       toast('Mastery Path created from this book', { tone: 'success' })
       navigate(`/projects/${book.project_id}/mastery`)
     } catch (err) {

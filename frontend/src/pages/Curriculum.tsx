@@ -10,7 +10,6 @@ import {
   Map,
   Pencil,
   Plus,
-  RefreshCw,
   Sparkles,
   Trash2,
   Wand2,
@@ -21,7 +20,7 @@ import type { Curriculum, DiagnosticRun, Lesson, Module } from '../lib/types'
 import { PageHeader, SectionHeading } from '../components/ui/Page'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
-import { Badge, EmptyState, ErrorNotice, LoadingBlock, ProgressBar } from '../components/ui/Feedback'
+import { Badge, EmptyState, ErrorNotice, LoadingBlock } from '../components/ui/Feedback'
 import { Field, Input, Select, Textarea } from '../components/ui/Form'
 import { ConfirmDialog, Modal, Tabs } from '../components/ui/Modal'
 import { Markdown } from '../components/ui/Markdown'

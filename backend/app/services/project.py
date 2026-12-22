@@ -5,7 +5,7 @@ import sqlite3
 from datetime import date, datetime, timezone
 from typing import Any
 
-from ..db import json_dumps, json_loads, now_iso
+from ..db import json_loads, now_iso
 from . import memory
 
 CEFR_HOURS = {"a0": 0, "a1": 100, "a2": 200, "b1": 350, "b2": 600, "c1": 800, "c2": 1000}

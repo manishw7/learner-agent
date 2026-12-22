@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import {
   BookOpen,
@@ -27,7 +27,6 @@ import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Badge, EmptyState, ErrorNotice, LoadingBlock, ProgressBar } from '../components/ui/Feedback'
 import { Field, Input, Select, Textarea } from '../components/ui/Form'
-import { Markdown } from '../components/ui/Markdown'
 import { cn, formatDate, pct } from '../lib/utils'
 
 type Tab = 'overview' | 'writing' | 'speaking' | 'reading' | 'plan'
@@ -76,7 +75,6 @@ interface SpeakingResult {
 export default function Ielts() {
   const { projectId } = useParams()
   const id = Number(projectId)
-  const { toast } = useApp()
   const { startTour } = useTour()
   const [searchParams, setSearchParams] = useSearchParams()
   const tab = (searchParams.get('tab') as Tab) || 'overview'
@@ -164,7 +162,7 @@ export default function Ielts() {
       {tab === 'writing' && <Writing id={id} onCreated={() => load(true)} />}
       {tab === 'speaking' && <Speaking id={id} audio={audio} />}
       {tab === 'reading' && <ReadingListening id={id} audio={audio} />}
-      {tab === 'plan' && <PlanAndMock id={id} view={view} plan={plan} />}
+      {tab === 'plan' && <PlanAndMock id={id} plan={plan} />}
     </div>
   )
 }
@@ -521,7 +519,7 @@ function ReadingListening({ id, audio }: { id: number; audio: Document[] }) {
   )
 }
 
-function PlanAndMock({ id, view, plan }: { id: number; view: IeltsView; plan: Record<string, unknown> | null }) {
+function PlanAndMock({ id, plan }: { id: number; plan: Record<string, unknown> | null }) {
   const { toast } = useApp()
   const [mock, setMock] = useState<{ attempt_id: number; plan: { minutes: number; reading: { id: number; question: string }[]; listening: { id: number; question: string }[]; writing_task1: string; writing_task2: string; speaking: Record<string, string>; note: string } } | null>(null)
   const [answers, setAnswers] = useState<Record<number, string>>({})

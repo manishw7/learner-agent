@@ -16,10 +16,10 @@ import type { DashboardData } from '../lib/types'
 import { PageHeader, SectionHeading } from '../components/ui/Page'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
-import { Badge, EmptyState, ErrorNotice, ProgressBar, Skeleton } from '../components/ui/Feedback'
+import { Badge, ErrorNotice, ProgressBar, Skeleton } from '../components/ui/Feedback'
 import { DailyPlanCard } from '../components/learning/DailyPlan'
 import { ActivityStrip, Ring } from '../components/ui/Charts'
-import { formatDate, pct, relativeTime } from '../lib/utils'
+import { formatDate, relativeTime } from '../lib/utils'
 
 function greeting(): string {
   const hour = new Date().getHours()

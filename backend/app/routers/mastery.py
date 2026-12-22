@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from fastapi import APIRouter, HTTPException
 
 from ..deps import Db
-from ..db import json_loads, now_iso
+from ..db import now_iso
 from ..services import flashcards, mastery, practice, teaching
 
 router = APIRouter(prefix="/api", tags=["mastery"])

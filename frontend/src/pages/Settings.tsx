@@ -158,7 +158,6 @@ export default function Settings() {
   const modelNames = ollama?.models.map((model) => model.name) ?? []
   const chatMissing = ollama ? !ollama.chat_model_available : false
   const embedMissing = ollama ? !ollama.embedding_model_available : false
-  const modelReady = Boolean(ollama?.reachable && !chatMissing)
   const contextMax = 32768
 
   return (

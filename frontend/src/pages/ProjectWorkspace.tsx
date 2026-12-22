@@ -5,8 +5,6 @@ import {
   BookOpen,
   CalendarClock,
   Dumbbell,
-  GraduationCap,
-  Layers,
   Link2,
   MessagesSquare,
   Pencil,
@@ -27,7 +25,7 @@ import { Field, Input, Select, Textarea } from '../components/ui/Form'
 import { Modal, ConfirmDialog } from '../components/ui/Modal'
 import { Ring } from '../components/ui/Charts'
 import { DailyPlanCard } from '../components/learning/DailyPlan'
-import { formatDate, minutesLabel, pct, relativeTime } from '../lib/utils'
+import { formatDate, pct, relativeTime } from '../lib/utils'
 
 export default function ProjectWorkspace() {
   const { projectId } = useParams()

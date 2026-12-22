@@ -6,7 +6,6 @@ from the actual answer and hint usage, so a learner can never be marked
 """
 from __future__ import annotations
 
-import math
 import re
 import sqlite3
 from typing import Any

@@ -4,13 +4,13 @@ import { CheckCircle2, Code2, Dumbbell, Play, Plus, Sparkles, XCircle } from 'lu
 import { api } from '../lib/api'
 import { useApp } from '../context/AppContext'
 import type { AssessmentSpec, Attempt, Exercise } from '../lib/types'
-import { PageHeader, SectionHeading } from '../components/ui/Page'
+import { PageHeader } from '../components/ui/Page'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Badge, EmptyState, ErrorNotice, ProgressBar } from '../components/ui/Feedback'
 import { Field, Input, Select, Textarea } from '../components/ui/Form'
 import { Markdown } from '../components/ui/Markdown'
-import { formatDateTime, pct, relativeTime } from '../lib/utils'
+import { pct, relativeTime } from '../lib/utils'
 
 interface PracticeKind { id: string; label: string; verification: string }
 

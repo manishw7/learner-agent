@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { Download, Layers, Pencil, Plus, Search, Sparkles, Trash2 } from 'lucide-react'
 import { api } from '../lib/api'
 import { useApp } from '../context/AppContext'

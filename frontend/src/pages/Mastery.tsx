@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
-  ArrowRight,
-  BookOpen,
   GitBranch,
   Layers,
   Lock,
@@ -11,7 +9,6 @@ import {
   Plus,
   RefreshCw,
   Sparkles,
-  Target,
   Trash2,
 } from 'lucide-react'
 import { api } from '../lib/api'
@@ -20,11 +17,11 @@ import type { Exercise, MasteryNode, MasteryPath, MasteryPathSummary } from '../
 import { PageHeader, SectionHeading } from '../components/ui/Page'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
-import { Badge, EmptyState, ErrorNotice, LoadingBlock, ProgressBar } from '../components/ui/Feedback'
+import { Badge, EmptyState, ErrorNotice, LoadingBlock } from '../components/ui/Feedback'
 import { Field, Input, Select, Textarea } from '../components/ui/Form'
 import { ConfirmDialog, Modal } from '../components/ui/Modal'
 import { Markdown } from '../components/ui/Markdown'
-import { cn, formatDateTime, pct, relativeTime } from '../lib/utils'
+import { formatDateTime, pct } from '../lib/utils'
 
 const STATUS_META: Record<string, { label: string; tone: 'outline' | 'accent' | 'warning' | 'success' | 'danger'; color: string }> = {
   not_started: { label: 'Not started', tone: 'outline', color: 'hsl(var(--muted))' },

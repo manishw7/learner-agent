@@ -4,7 +4,7 @@ import { ArchiveRestore, ArrowRight, CalendarClock, GraduationCap, Plus, RotateC
 import { api } from '../lib/api'
 import { useApp } from '../context/AppContext'
 import type { DashboardData, Project } from '../lib/types'
-import { PageHeader, SectionHeading } from '../components/ui/Page'
+import { PageHeader } from '../components/ui/Page'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Badge, EmptyState, ErrorNotice, ProgressBar } from '../components/ui/Feedback'

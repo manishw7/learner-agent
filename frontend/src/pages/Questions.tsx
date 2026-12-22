@@ -3,7 +3,6 @@ import { useParams } from 'react-router-dom'
 import {
   BookMarked,
   CheckCircle2,
-  Download,
   Filter,
   Layers,
   Plus,
