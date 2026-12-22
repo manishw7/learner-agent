@@ -99,15 +99,15 @@ A V1 is **the existing product, finished and trustworthy**, not a new product. I
 
 ## V1 completion checklist
 
-- [ ] No critical or high finding left unfixed (or explicitly documented with a reason).
-- [ ] `pytest` passes.
-- [ ] `npm run build` passes.
-- [ ] Playwright passes end-to-end.
-- [ ] `./start.sh` works on a clean state and refuses a foreign port occupant.
-- [ ] Offline mode behaves gracefully (Ollama stopped).
-- [ ] No secrets or personal data tracked.
-- [ ] Existing database migrated, never reset.
-- [ ] README/setup instructions verified.
-- [ ] CI workflow committed (local only).
-- [ ] Git history clean and each commit verified.
+- [x] No critical or high finding left unfixed (or explicitly documented with a reason).
+- [x] `pytest` passes (118 tests).
+- [x] `npm run build` passes.
+- [x] Playwright passes end-to-end (26 journeys, Chrome and Chromium).
+- [x] `./start.sh` works on a clean state and refuses a foreign port occupant.
+- [x] Offline mode behaves gracefully (Ollama stopped).
+- [x] No secrets or personal data tracked.
+- [x] Existing database migrated, never reset.
+- [x] README/setup instructions verified.
+- [x] CI workflow committed (local only; every command it runs was executed locally).
+- [x] Git history clean and each commit verified.
 - [ ] LICENSE pending owner choice (blocking only the public release).
