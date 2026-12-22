@@ -121,7 +121,9 @@ export default function BookReader() {
     try {
       const data = await api.post<{ sections_read: number; total: number }>(`/books/${book.id}/read`, { section_id: active.section.id })
       setBook({ ...book, progress: { ...book.progress, sections_read: data.sections_read, ratio: data.sections_read / Math.max(1, data.total) } })
-      const next = book.chapters.flatMap((chapter) => chapter.sections).find((section) => section.order_index > active.section.order_index && section.id !== active.section.id)
+      const flat = book.chapters.flatMap((chapter) => chapter.sections)
+      const currentIndex = flat.findIndex((section) => section.id === active.section.id)
+      const next = currentIndex >= 0 ? flat[currentIndex + 1] : undefined
       if (next) setActiveSectionId(next.id)
     } catch (err) {
       toast('Could not record progress', { description: err instanceof Error ? err.message : undefined, tone: 'error' })

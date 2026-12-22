@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { BookOpen, Compass, Play, Sparkles } from 'lucide-react'
+import { BookOpen, Compass, GraduationCap, Play, Sparkles } from 'lucide-react'
 import { api } from '../lib/api'
 import { useTour } from '../context/TourContext'
 import { PageHeader } from '../components/ui/Page'
@@ -49,7 +49,7 @@ export default function Help() {
       <Card className="mb-4 flex flex-wrap items-center gap-2 p-3">
         <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">Guided tours</span>
         <Button size="sm" variant="secondary" onClick={() => startTour('app', { restart: true })}><Play size={12} /> {completed('app') ? 'Restart' : 'Start'} application tour</Button>
-        <Button size="sm" variant="secondary" onClick={() => startTour('ielts', { restart: true })}><GraduationIcon /> {completed('ielts') ? 'Restart' : 'Start'} IELTS tour</Button>
+        <Button size="sm" variant="secondary" onClick={() => startTour('ielts', { restart: true })}><GraduationCap size={12} /> {completed('ielts') ? 'Restart' : 'Start'} IELTS tour</Button>
         {savedIndex('app') !== null && <span className="text-[10px] text-muted">App tour resumable at step {savedIndex('app')! + 1}</span>}
         <span className="ml-auto flex items-center gap-1 text-[10px] text-muted"><Sparkles size={11} /> Tours navigate the real UI and highlight real elements.</span>
       </Card>
@@ -82,8 +82,4 @@ export default function Help() {
       </div>
     </div>
   )
-}
-
-function GraduationIcon() {
-  return <Compass size={12} />
 }

@@ -82,6 +82,21 @@ def structured_response(schema: Any, prompt: str) -> dict[str, Any]:
             "citations": ["S1"],
             "key_points": ["The stub cites only supplied sources"],
         }
+    if {"title", "description", "chapters"} <= keys:
+        return {
+            "title": "Stub Study Book",
+            "description": "A deterministic stub book for browser tests.",
+            "chapters": [
+                {"title": "Stub Chapter 1", "summary": "First chapter", "sections": [
+                    {"title": "Stub Section 1.1", "focus": "first idea"},
+                    {"title": "Stub Section 1.2", "focus": "second idea"},
+                ]},
+                {"title": "Stub Chapter 2", "summary": "Second chapter", "sections": [
+                    {"title": "Stub Section 2.1", "focus": "third idea"},
+                    {"title": "Stub Section 2.2", "focus": "fourth idea"},
+                ]},
+            ],
+        }
     if "items" in keys:
         return {"items": [
             {

@@ -168,24 +168,18 @@ export default function Ielts() {
 }
 
 function Overview({ view, reload }: { view: IeltsView; reload: () => Promise<void> }) {
+  const { toast } = useApp()
   const [busy, setBusy] = useState(false)
   const path = view.mastery_path
   const generateCards = async () => {
     setBusy(true)
     try {
       const data = await api.post<{ cards: { id: number }[] }>(`/projects/${view.project.id}/ielts/revisions`, { count: 8 })
-      toast_count(data.cards.length)
+      toast(`${data.cards.length} revision cards created`, { description: 'They are now in the FSRS review queue.', tone: 'success' })
       await reload()
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Could not generate revisions')
+      toast('Could not generate revisions', { description: err instanceof Error ? err.message : undefined, tone: 'error' })
     } finally { setBusy(false) }
-  }
-  const toast_count = (count: number) => {
-    const node = document.createElement('div')
-    node.textContent = `${count} revision cards created`
-    node.style.cssText = 'position:fixed;bottom:20px;right:20px;z-index:9999;background:hsl(var(--surface));color:hsl(var(--ink));border:1px solid hsl(var(--border));padding:10px 14px;border-radius:10px;font-size:12px'
-    document.body.appendChild(node)
-    setTimeout(() => node.remove(), 3000)
   }
   return (
     <div className="space-y-4" data-tour="ielts-overview">
@@ -557,7 +551,7 @@ function PlanAndMock({ id, plan }: { id: number; plan: Record<string, unknown> |
     setBusy(true)
     try {
       const readingAnswers = Object.entries(answers).filter(([, value]) => value.trim()).map(([questionId, answer]) => ({ question_id: Number(questionId), answer }))
-      const data = await api.post<{ results: Record<string, unknown> }>(`/api/ielts/mock/${mock.attempt_id}/submit`.replace('/api/', '/'), { reading_answers: readingAnswers })
+      const data = await api.post<{ results: Record<string, unknown> }>(`/ielts/mock/${mock.attempt_id}/submit`, { reading_answers: readingAnswers })
       setResult(data.results)
       setTimerRunning(false)
     } catch (err) {
