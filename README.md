@@ -69,8 +69,9 @@ For frontend development with hot reload:
 ## Tests
 
 ```bash
-cd backend && ../.venv/bin/python -m pytest -q          # 110 offline backend tests
-cd frontend && npx playwright test                      # 24 browser journeys (Chrome, stub model)
+./.venv/bin/pip install -r backend/requirements-dev.txt   # pytest for development
+cd backend && ../.venv/bin/python -m pytest -q          # 118 offline backend tests
+cd frontend && npx playwright test                      # 25 browser journeys (Chrome, stub model)
 PYTHONPATH=backend ./.venv/bin/python -m evals.run_evals --offline   # deterministic teaching evals
 ```
 

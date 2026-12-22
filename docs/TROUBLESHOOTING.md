@@ -7,7 +7,7 @@ cat data/logs/server.log
 ```
 
 - **Port 8000 is busy** — another process is listening. Find it with `lsof -nP -iTCP:8000 -sTCP:LISTEN`. Stop that process or change the port in `start.sh`/`stop.sh` together.
-- **Missing Python packages** — `./.venv/bin/pip install -r backend/requirements.txt`.
+- **Missing Python packages** — `./.venv/bin/pip install -r backend/requirements.txt` (runtime) or `-r backend/requirements-dev.txt` (tests).
 - **Permission denied** on `data/` — the folder must be writable by your user.
 
 ## Ollama is offline

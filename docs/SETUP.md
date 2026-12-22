@@ -69,6 +69,7 @@ See [EVALUATION.md](EVALUATION.md). Results go to `backend/evals/results/*.json`
 ## Tests
 
 ```bash
+../.venv/bin/pip install -r backend/requirements-dev.txt   # adds pytest
 cd backend && ../.venv/bin/python -m pytest -q
 ```
 
