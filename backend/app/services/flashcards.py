@@ -5,6 +5,8 @@ review logs, daily queues and portable exports. The LLM never computes dates.
 """
 from __future__ import annotations
 
+from ..errors import NotFoundError
+
 import csv
 import io
 import json
@@ -81,7 +83,7 @@ def create_card(
 def get_card(conn: sqlite3.Connection, card_id: int) -> dict[str, Any]:
     row = conn.execute("SELECT * FROM flashcards WHERE id = ?", (card_id,)).fetchone()
     if not row:
-        raise FlashcardError("Flashcard not found")
+        raise NotFoundError("Flashcard not found")
     return serialize_card(row)
 
 
@@ -134,7 +136,7 @@ def review(conn: sqlite3.Connection, card_id: int, rating: int) -> dict[str, Any
         raise FlashcardError("Rating must be 1 (Again), 2 (Hard), 3 (Good) or 4 (Easy)")
     row = conn.execute("SELECT * FROM flashcards WHERE id = ?", (card_id,)).fetchone()
     if not row:
-        raise FlashcardError("Flashcard not found")
+        raise NotFoundError("Flashcard not found")
     stored = json_loads(row["fsrs"], {})
     card = Card.from_dict(stored) if stored else Card()
     state_before = _state_name(card)
@@ -180,7 +182,7 @@ def review(conn: sqlite3.Connection, card_id: int, rating: int) -> dict[str, Any
 def update_card(conn: sqlite3.Connection, card_id: int, front: str | None, back: str | None, tags: list[str] | None) -> dict[str, Any]:
     row = conn.execute("SELECT * FROM flashcards WHERE id = ?", (card_id,)).fetchone()
     if not row:
-        raise FlashcardError("Flashcard not found")
+        raise NotFoundError("Flashcard not found")
     conn.execute(
         "UPDATE flashcards SET front = ?, back = ?, tags = ?, updated_at = ? WHERE id = ?",
         (

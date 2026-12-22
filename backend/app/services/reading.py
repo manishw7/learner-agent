@@ -1,6 +1,8 @@
 """Immersive reading state: progress, highlights, in-document search."""
 from __future__ import annotations
 
+from ..errors import NotFoundError
+
 import sqlite3
 from pathlib import Path
 from typing import Any
@@ -18,7 +20,7 @@ def _document(conn: sqlite3.Connection, project_id: int, document_id: int) -> sq
         "SELECT * FROM documents WHERE id = ? AND project_id = ?", (document_id, project_id)
     ).fetchone()
     if not row:
-        raise ReadingError("Document not found in this project")
+        raise NotFoundError("Document not found in this project")
     return row
 
 
@@ -109,7 +111,7 @@ def update_progress(
             "SELECT order_index FROM chunks WHERE id = ? AND document_id = ?", (chunk_id, document_id)
         ).fetchone()
         if not chunk:
-            raise ReadingError("Chunk not found in this document")
+            raise NotFoundError("Chunk not found in this document")
         total = conn.execute("SELECT COUNT(*) FROM chunks WHERE document_id = ?", (document_id,)).fetchone()[0]
         progress = round((int(chunk["order_index"]) + 1) / max(1, total), 3)
     elif page is not None:
@@ -157,7 +159,7 @@ def delete_highlight(conn: sqlite3.Connection, highlight_id: int) -> bool:
 def stored_file(conn: sqlite3.Connection, document_id: int) -> tuple[Path, str, str]:
     row = conn.execute("SELECT stored_path, ext, title FROM documents WHERE id = ?", (document_id,)).fetchone()
     if not row:
-        raise ReadingError("Document not found")
+        raise NotFoundError("Document not found")
     path = library.stored_document_path(row["stored_path"])
     if not path.exists():
         raise ReadingError("The stored file is missing")

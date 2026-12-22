@@ -6,6 +6,8 @@ exercises, exams and FSRS review.
 """
 from __future__ import annotations
 
+from ..errors import NotFoundError
+
 import hashlib
 import re
 import sqlite3
@@ -149,7 +151,7 @@ def list_questions(
 def get_question(conn: sqlite3.Connection, question_id: int) -> dict[str, Any]:
     row = conn.execute("SELECT * FROM questions WHERE id = ?", (question_id,)).fetchone()
     if not row:
-        raise QuestionBankError("Question not found")
+        raise NotFoundError("Question not found")
     data = _serialize(row)
     data["attempts"] = [
         dict(attempt) for attempt in conn.execute(

@@ -8,6 +8,8 @@ independently implemented on Learner Agent's SQLite schema.
 """
 from __future__ import annotations
 
+from ..errors import NotFoundError
+
 import sqlite3
 from datetime import datetime, timezone
 from typing import Any
@@ -123,7 +125,7 @@ def _dependent_map(conn: sqlite3.Connection, path_id: int) -> dict[int, list[dic
 def get_path(conn: sqlite3.Connection, path_id: int) -> dict[str, Any]:
     row = conn.execute("SELECT * FROM mastery_paths WHERE id = ?", (path_id,)).fetchone()
     if not row:
-        raise ValueError("Mastery path not found")
+        raise NotFoundError("Mastery path not found")
     prerequisites = _prerequisite_map(conn, path_id)
     dependents = _dependent_map(conn, path_id)
     nodes = [
@@ -304,7 +306,7 @@ def generate_path(
 def _recompute_node(conn: sqlite3.Connection, node_id: int) -> dict[str, Any]:
     row = conn.execute("SELECT * FROM mastery_nodes WHERE id = ?", (node_id,)).fetchone()
     if not row:
-        raise ValueError("Knowledge point not found")
+        raise NotFoundError("Knowledge point not found")
     evidences = conn.execute(
         "SELECT * FROM mastery_evidence WHERE node_id = ? ORDER BY created_at, id", (node_id,)
     ).fetchall()
@@ -334,7 +336,7 @@ def record_evidence(
 ) -> dict[str, Any]:
     node = conn.execute("SELECT * FROM mastery_nodes WHERE id = ?", (node_id,)).fetchone()
     if not node:
-        raise ValueError("Knowledge point not found")
+        raise NotFoundError("Knowledge point not found")
     score = max(0.0, min(1.0, float(score)))
     conn.execute(
         "INSERT INTO mastery_evidence(node_id, project_id, kind, score, independent, source_type, source_id, note, created_at) "
@@ -378,7 +380,7 @@ def record_review_evidence(conn: sqlite3.Connection, card_id: int, rating: int) 
 def get_node(conn: sqlite3.Connection, node_id: int) -> dict[str, Any]:
     row = conn.execute("SELECT * FROM mastery_nodes WHERE id = ?", (node_id,)).fetchone()
     if not row:
-        raise ValueError("Knowledge point not found")
+        raise NotFoundError("Knowledge point not found")
     prerequisites = _prerequisite_map(conn, row["path_id"]).get(node_id, [])
     dependents = _dependent_map(conn, row["path_id"]).get(node_id, [])
     node = _serialize_node(row, prerequisites, dependents)
@@ -406,7 +408,7 @@ def get_node(conn: sqlite3.Connection, node_id: int) -> dict[str, Any]:
 def update_node(conn: sqlite3.Connection, node_id: int, fields: dict[str, Any]) -> dict[str, Any]:
     row = conn.execute("SELECT * FROM mastery_nodes WHERE id = ?", (node_id,)).fetchone()
     if not row:
-        raise ValueError("Knowledge point not found")
+        raise NotFoundError("Knowledge point not found")
     allowed = {"name", "explanation", "kind", "objectives", "related", "resources", "diagnostic_question", "learner_override", "status"}
     updates: dict[str, Any] = {}
     for key, value in fields.items():
@@ -437,7 +439,7 @@ def update_node(conn: sqlite3.Connection, node_id: int, fields: dict[str, Any]) 
 def set_prerequisites(conn: sqlite3.Connection, node_id: int, prerequisite_ids: list[int]) -> dict[str, Any]:
     node = conn.execute("SELECT * FROM mastery_nodes WHERE id = ?", (node_id,)).fetchone()
     if not node:
-        raise ValueError("Knowledge point not found")
+        raise NotFoundError("Knowledge point not found")
     path_id = node["path_id"]
     existing = {
         (row["from_node_id"], row["to_node_id"])
@@ -463,7 +465,7 @@ def set_prerequisites(conn: sqlite3.Connection, node_id: int, prerequisite_ids: 
 def add_node(conn: sqlite3.Connection, path_id: int, *, name: str, explanation: str = "", kind: str = "concept") -> dict[str, Any]:
     path = conn.execute("SELECT * FROM mastery_paths WHERE id = ?", (path_id,)).fetchone()
     if not path:
-        raise ValueError("Mastery path not found")
+        raise NotFoundError("Mastery path not found")
     order = conn.execute("SELECT COALESCE(MAX(order_index), -1) + 1 FROM mastery_nodes WHERE path_id = ?", (path_id,)).fetchone()[0]
     stamp = now_iso()
     cursor = conn.execute(
@@ -484,7 +486,7 @@ def delete_node(conn: sqlite3.Connection, node_id: int) -> bool:
 def update_path(conn: sqlite3.Connection, path_id: int, fields: dict[str, Any]) -> dict[str, Any]:
     row = conn.execute("SELECT * FROM mastery_paths WHERE id = ?", (path_id,)).fetchone()
     if not row:
-        raise ValueError("Mastery path not found")
+        raise NotFoundError("Mastery path not found")
     updates = {key: str(value)[:3000] for key, value in fields.items() if key in {"title", "objective", "status"} and value is not None}
     if updates:
         updates["updated_at"] = now_iso()

@@ -8,6 +8,8 @@ teaching prompt. Nothing in a skill is ever executed.
 """
 from __future__ import annotations
 
+from ..errors import NotFoundError
+
 import re
 import sqlite3
 from typing import Any
@@ -131,7 +133,7 @@ def get_skill(conn: sqlite3.Connection, skill_id: int) -> dict[str, Any]:
     ensure_builtins(conn)
     row = conn.execute("SELECT * FROM skills WHERE id = ?", (skill_id,)).fetchone()
     if not row:
-        raise SkillError("Skill not found")
+        raise NotFoundError("Skill not found")
     return dict(row)
 
 

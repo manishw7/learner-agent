@@ -5,6 +5,8 @@ enforces modes/hint levels, bounds tool use and records outcomes.
 """
 from __future__ import annotations
 
+from ..errors import NotFoundError
+
 import asyncio
 import sqlite3
 from typing import Any, Iterator
@@ -157,7 +159,7 @@ def create_session(
     if lesson_id is not None:
         row = conn.execute("SELECT title FROM lessons WHERE id = ? AND project_id = ?", (lesson_id, project_id)).fetchone()
         if not row:
-            raise ValueError("Lesson not found in this project")
+            raise NotFoundError("Lesson not found in this project")
         title = title or f"Lesson: {row['title']}"
     cursor = conn.execute(
         "INSERT INTO sessions(project_id, mode, title, started_at, lesson_id, context) VALUES(?,?,?,?,?,?)",
@@ -173,7 +175,7 @@ def get_session(conn: sqlite3.Connection, session_id: int) -> dict[str, Any]:
         (session_id,),
     ).fetchone()
     if not row:
-        raise ValueError("Session not found")
+        raise NotFoundError("Session not found")
     result = dict(row)
     result["context"] = json_loads(result.get("context"), {})
     result["messages"] = [
@@ -347,7 +349,7 @@ def send_message(
     hint_level = max(0, min(4, int(hint_level)))
     session = conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
     if not session:
-        raise ValueError("Session not found")
+        raise NotFoundError("Session not found")
     if session["ended_at"]:
         raise ValueError("This session has ended. Start a new one.")
     project_id = session["project_id"]
@@ -416,7 +418,7 @@ def stream_message(
     hint_level = max(0, min(4, int(hint_level)))
     session = conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
     if not session:
-        raise ValueError("Session not found")
+        raise NotFoundError("Session not found")
     if session["ended_at"]:
         raise ValueError("This session has ended. Start a new one.")
     mode = session["mode"] if session["mode"] in MODES else "socratic"
@@ -489,7 +491,7 @@ def stream_message(
 def end_session(conn: sqlite3.Connection, session_id: int) -> dict[str, Any]:
     session = conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
     if not session:
-        raise ValueError("Session not found")
+        raise NotFoundError("Session not found")
     if session["ended_at"]:
         return get_session(conn, session_id)
     messages = conn.execute(

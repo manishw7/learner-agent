@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import config, db
+from .errors import NotFoundError
 from .routers import (
     books,
     capabilities,
@@ -87,6 +88,10 @@ def create_app() -> FastAPI:
     @app.exception_handler(LibraryError)
     async def library_error(request: Request, exc: LibraryError) -> JSONResponse:
         return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+    @app.exception_handler(NotFoundError)
+    async def not_found_error(request: Request, exc: NotFoundError) -> JSONResponse:
+        return JSONResponse(status_code=404, content={"detail": str(exc)})
 
     @app.exception_handler(ValueError)
     async def value_error(request: Request, exc: ValueError) -> JSONResponse:

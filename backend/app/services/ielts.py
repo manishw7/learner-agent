@@ -13,6 +13,8 @@ Scoring honesty rules enforced here:
 """
 from __future__ import annotations
 
+from ..errors import NotFoundError
+
 import json
 import sqlite3
 from datetime import date
@@ -697,7 +699,7 @@ def submit_mock(
 ) -> dict[str, Any]:
     attempt = conn.execute("SELECT * FROM framework_attempts WHERE id = ?", (attempt_id,)).fetchone()
     if not attempt:
-        raise IeltsError("Mock attempt not found")
+        raise NotFoundError("Mock attempt not found")
     plan = json_loads(attempt["scores"], {})
     reading_answers = payload.get("reading_answers") or []
     graded = []

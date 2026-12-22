@@ -6,6 +6,8 @@ against the excerpts that were actually supplied.
 """
 from __future__ import annotations
 
+from ..errors import NotFoundError
+
 import re
 import sqlite3
 from typing import Any
@@ -148,7 +150,7 @@ def create_book(
 def get_book(conn: sqlite3.Connection, book_id: int, include_content: bool = True) -> dict[str, Any]:
     row = conn.execute("SELECT * FROM books WHERE id = ?", (book_id,)).fetchone()
     if not row:
-        raise BookError("Book not found")
+        raise NotFoundError("Book not found")
     book = dict(row)
     book["source_document_ids"] = json_loads(book["source_document_ids"], [])
     book["toc"] = json_loads(book["toc"], [])
@@ -211,7 +213,7 @@ def _book_sources(conn: sqlite3.Connection, book: sqlite3.Row) -> list[dict[str,
 def generate_section(conn: sqlite3.Connection, section_id: int, reasoning: str | None = None) -> dict[str, Any]:
     section = conn.execute("SELECT * FROM book_sections WHERE id = ?", (section_id,)).fetchone()
     if not section:
-        raise BookError("Section not found")
+        raise NotFoundError("Section not found")
     chapter = conn.execute("SELECT * FROM book_chapters WHERE id = ?", (section["chapter_id"],)).fetchone()
     book = conn.execute("SELECT * FROM books WHERE id = ?", (section["book_id"],)).fetchone()
     sources = _book_sources(conn, book)
@@ -313,7 +315,7 @@ def update_section(conn: sqlite3.Connection, section_id: int, content: str) -> d
     conn.commit()
     row = conn.execute("SELECT * FROM book_sections WHERE id = ?", (section_id,)).fetchone()
     if not row:
-        raise BookError("Section not found")
+        raise NotFoundError("Section not found")
     result = dict(row)
     result["citations"] = json_loads(result["citations"], [])
     return result

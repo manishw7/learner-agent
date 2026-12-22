@@ -10,6 +10,8 @@ independently implemented for Learner Agent.
 """
 from __future__ import annotations
 
+from ..errors import NotFoundError
+
 import json
 import sqlite3
 import time
@@ -146,7 +148,7 @@ class CapabilityRegistry:
 def get_run(conn: sqlite3.Connection, run_id: int) -> dict[str, Any]:
     row = conn.execute("SELECT * FROM capability_runs WHERE id = ?", (run_id,)).fetchone()
     if not row:
-        raise CapabilityError("Capability run not found")
+        raise NotFoundError("Capability run not found")
     data = dict(row)
     for key in ("input", "output", "stages"):
         try:

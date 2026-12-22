@@ -1,6 +1,8 @@
 """Project lifecycle, progress summaries and the contextual side panel."""
 from __future__ import annotations
 
+from ..errors import NotFoundError
+
 import sqlite3
 from datetime import date, datetime, timezone
 from typing import Any
@@ -15,7 +17,7 @@ class ProjectError(ValueError):
     pass
 
 
-class NotFound(ProjectError):
+class NotFound(ProjectError, NotFoundError):
     pass
 
 
