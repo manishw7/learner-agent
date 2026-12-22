@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { GraduationCap, Play, Plus, Sparkles } from 'lucide-react'
+import { GraduationCap, Play, Plus, Sparkles, TriangleAlert } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
 import { useTour } from '../../context/TourContext'
 import { Sidebar } from './Sidebar'
@@ -12,7 +12,7 @@ import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
 
 export function AppShell() {
-  const { setCommandOpen } = useApp()
+  const { setCommandOpen, serverError, refreshProjects } = useApp()
   const { startTour, savedIndex } = useTour()
   const navigate = useNavigate()
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -65,6 +65,16 @@ export function AppShell() {
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar onMenu={() => setMobileOpen(true)} />
+        {serverError && (
+          <div role="alert" className="flex flex-wrap items-center gap-2 border-b border-danger/30 bg-danger/5 px-4 py-2 text-[11px] text-danger">
+            <TriangleAlert size={13} />
+            <span className="min-w-0 flex-1">
+              Cannot reach the local server. Your data is safe on disk; actions will fail until it is back.
+              <span className="ml-1 text-muted">{serverError}</span>
+            </span>
+            <Button size="sm" variant="ghost" onClick={() => void refreshProjects()}>Retry</Button>
+          </div>
+        )}
         <div className="flex min-h-0 flex-1">
           <main className="min-w-0 flex-1 overflow-y-auto">
             <div key={location.pathname} className="mx-auto w-full max-w-6xl animate-fade-in px-4 py-6 sm:px-6 lg:px-8 lg:py-8">

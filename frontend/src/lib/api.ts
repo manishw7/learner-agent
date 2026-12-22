@@ -14,6 +14,14 @@ export class ApiError extends Error {
 
 const BASE = '/api'
 
+function reportServerUnreachable(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('learner:server-error', {
+      detail: 'The local server is not reachable. Is Learner Agent still running?',
+    }))
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
   try {
@@ -25,6 +33,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       },
     })
   } catch {
+    reportServerUnreachable()
     throw new ApiError(0, 'The local server is not reachable. Is Learner Agent running?')
   }
   const contentType = response.headers.get('content-type') ?? ''
@@ -49,12 +58,18 @@ export async function streamChat(
   onEvent: (event: Record<string, unknown> & { type: string }) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  const response = await fetch(BASE + path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal,
-  })
+  let response: Response
+  try {
+    response = await fetch(BASE + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal,
+    })
+  } catch (error) {
+    if ((error as Error).name !== 'AbortError') reportServerUnreachable()
+    throw error
+  }
   if (!response.ok) {
     let payload: { detail?: unknown; hint?: string } = {}
     try { payload = await response.json() } catch { /* non-JSON error */ }

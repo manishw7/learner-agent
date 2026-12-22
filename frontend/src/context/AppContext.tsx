@@ -88,6 +88,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void refreshProjects()
   }, [refreshProjects])
 
+  useEffect(() => {
+    const onServerError = (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail
+      setServerError(detail || 'The local server is not reachable')
+    }
+    window.addEventListener('learner:server-error', onServerError)
+    return () => window.removeEventListener('learner:server-error', onServerError)
+  }, [])
+
   const setCurrentProjectId = useCallback((id: number | null) => {
     setCurrentProjectIdState(id)
     if (id === null) localStorage.removeItem('learner.project')
