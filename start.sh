@@ -4,7 +4,16 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 ROOT="$PWD"
-DATA="$ROOT/data"
+
+# Optional local configuration. Copy .env.example to .env and edit it.
+if [ -f "$ROOT/.env" ]; then
+  set -a
+  # shellcheck disable=SC1091
+  . "$ROOT/.env"
+  set +a
+fi
+
+DATA="${LEARNER_DATA_DIR:-$ROOT/data}"
 PIDS="$DATA/pids"
 mkdir -p "$DATA/logs" "$PIDS" "$DATA/backups"
 
@@ -12,6 +21,25 @@ DEV=0
 [ "${1:-}" = "--dev" ] && DEV=1
 
 say() { printf '%s\n' "$*"; }
+require() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    say "Error: '$1' is required but was not found on PATH."
+    exit 1
+  fi
+}
+require python3
+require curl
+
+port_in_use() {
+  if command -v lsof >/dev/null 2>&1; then
+    lsof -nP -iTCP:8000 -sTCP:LISTEN >/dev/null 2>&1
+  else
+    nc -z 127.0.0.1 8000 >/dev/null 2>&1
+  fi
+}
+port_owner() {
+  command -v lsof >/dev/null 2>&1 && lsof -nP -iTCP:8000 -sTCP:LISTEN 2>/dev/null | tail -n +2
+}
 
 # ---- Python ---------------------------------------------------------------
 if [ ! -x "$ROOT/.venv/bin/python" ]; then
@@ -27,7 +55,11 @@ if [ ! -f "$MARKER" ] || [ "$ROOT/backend/requirements.txt" -nt "$MARKER" ]; the
 fi
 
 # ---- Frontend -------------------------------------------------------------
-if [ ! -d "$ROOT/frontend/node_modules" ]; then
+FRESH_MARKER="$ROOT/frontend/node_modules/.package-lock.json"
+FRONTEND_MANIFEST="$ROOT/frontend/package-lock.json"
+[ -f "$FRONTEND_MANIFEST" ] || FRONTEND_MANIFEST="$ROOT/frontend/package.json"
+if [ ! -d "$ROOT/frontend/node_modules" ] || [ ! -f "$FRESH_MARKER" ] || [ "$FRONTEND_MANIFEST" -nt "$FRESH_MARKER" ]; then
+  require npm
   say "Installing frontend dependencies (this needs internet once)…"
   (cd "$ROOT/frontend" && npm install --no-audit --no-fund)
 fi
@@ -35,10 +67,13 @@ fi
 needs_build=0
 if [ ! -f "$ROOT/frontend/dist/index.html" ]; then
   needs_build=1
-elif find "$ROOT/frontend/src" "$ROOT/frontend/index.html" "$ROOT/frontend/package.json" -newer "$ROOT/frontend/dist/index.html" 2>/dev/null | grep -q .; then
+elif find "$ROOT/frontend/src" "$ROOT/frontend/index.html" "$ROOT/frontend/package.json" \
+  "$ROOT/frontend/tailwind.config.js" "$ROOT/frontend/vite.config.ts" "$ROOT/frontend/postcss.config.js" \
+  -newer "$ROOT/frontend/dist/index.html" 2>/dev/null | grep -q .; then
   needs_build=1
 fi
 if [ "$needs_build" = "1" ]; then
+  require npm
   say "Building the frontend…"
   (cd "$ROOT/frontend" && npm run build)
 fi
@@ -63,6 +98,14 @@ fi
 if [ -f "$PIDS/backend.pid" ] && kill -0 "$(cat "$PIDS/backend.pid")" 2>/dev/null; then
   say "Learner Agent is already running (pid $(cat "$PIDS/backend.pid"))."
 else
+  rm -f "$PIDS/backend.pid"
+  if port_in_use; then
+    say "Error: port 8000 is already in use by another process:"
+    port_owner || true
+    say ""
+    say "Learner Agent was NOT started. Stop that process (or change the port in both scripts) and retry."
+    exit 1
+  fi
   say "Starting the local server…"
   nohup "$PY" -m uvicorn app.main:app --app-dir "$ROOT/backend" --host 127.0.0.1 --port 8000 \
     > "$DATA/logs/server.log" 2>&1 &

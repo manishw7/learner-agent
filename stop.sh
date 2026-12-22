@@ -3,7 +3,13 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 ROOT="$PWD"
-PIDS="$ROOT/data/pids"
+if [ -f "$ROOT/.env" ]; then
+  set -a
+  # shellcheck disable=SC1091
+  . "$ROOT/.env"
+  set +a
+fi
+PIDS="${LEARNER_DATA_DIR:-$ROOT/data}/pids"
 
 stop_one() {
   local file="$1" label="$2" pattern="$3"
