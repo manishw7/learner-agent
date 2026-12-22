@@ -126,7 +126,7 @@ def test_reading_session_progress_highlights_and_search(client):
 
     file_response = client.get(f"/api/documents/{document_id}/file")
     assert file_response.status_code == 200
-    assert "text/markdown" in file_response.headers["content-type"]
+    assert "text/plain" in file_response.headers["content-type"]
     assert "Scaled dot-product" in file_response.text
 
 
