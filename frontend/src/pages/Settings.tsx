@@ -286,7 +286,7 @@ export default function Settings() {
             <SectionHeading title="About" description="This machine, this build." />
             <dl className="space-y-1.5 text-[11px]">
               {[
-                ['Learner Agent', `v${status?.app.version ?? '0.1.0'}`],
+                ['Learner Agent', `v${status?.app.version ?? '?'}`],
                 ['Platform', status?.platform],
                 ['Python', status?.python],
                 ['API docs', '/api/docs (local)'],

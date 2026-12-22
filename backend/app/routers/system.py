@@ -16,14 +16,14 @@ router = APIRouter(prefix="/api", tags=["system"])
 
 @router.get("/health")
 def health() -> dict:
-    return {"status": "ok", "app": "Learner Agent", "version": "0.1.0"}
+    return {"status": "ok", "app": config.APP_NAME, "version": config.APP_VERSION}
 
 
 @router.get("/system/status")
 def system_status(conn: Db) -> dict:
     model_status = ollama.status(conn)
     return {
-        "app": {"name": "Learner Agent", "version": "0.1.0"},
+        "app": {"name": config.APP_NAME, "version": config.APP_VERSION},
         "ollama": model_status,
         "python": sys.version.split()[0],
         "platform": f"{platform.system()} {platform.machine()}",

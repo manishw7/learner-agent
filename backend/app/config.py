@@ -8,6 +8,9 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+APP_NAME = "Learner Agent"
+APP_VERSION = "1.0.0"
+
 APP_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = Path(os.environ.get("LEARNER_DATA_DIR", APP_ROOT / "data")).resolve()
 DB_PATH = DATA_DIR / "learner.db"

@@ -40,7 +40,6 @@ EDITABLE_KEYS = {
 
 BACKUP_FORMAT = "learner-agent-backup"
 BACKUP_VERSION = 2
-APP_VERSION = "0.1.0"
 MAX_ARCHIVE_FILES = 5000
 MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024  # 2 GB uncompressed
 COUNTED_TABLES = ("projects", "documents", "notes", "flashcards", "memories", "sessions", "mistakes")
@@ -147,7 +146,7 @@ def _make_backup(conn: sqlite3.Connection, prefix: str = "learner") -> dict[str,
         manifest = {
             "format": BACKUP_FORMAT,
             "version": BACKUP_VERSION,
-            "app_version": APP_VERSION,
+            "app_version": config.APP_VERSION,
             "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
             "schema_version": schema_version,
             "database": {"path": "learner.db", "sha256": _sha256(db_snapshot), "size": db_snapshot.stat().st_size},

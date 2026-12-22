@@ -45,7 +45,7 @@ def create_app() -> FastAPI:
 
     app = FastAPI(
         title="Learner Agent",
-        version="0.1.0",
+        version=config.APP_VERSION,
         description="A local-first personal AI learning OS. Ollama + Qwen, SQLite, Python orchestration.",
         docs_url="/api/docs",
         redoc_url=None,
