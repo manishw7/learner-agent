@@ -3,8 +3,8 @@
 ## Prerequisites
 
 - macOS with Homebrew (tested on Apple Silicon) or Linux
-- Python 3.11+ (`python3 --version`)
-- Node.js 18+ and npm (only for building the UI)
+- Python 3.12+ (`python3 --version`)
+- Node.js 20+ and npm (only for building the UI)
 - Ollama installed and running
 
 ## Install and run
