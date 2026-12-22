@@ -1,5 +1,5 @@
 import { defineConfig } from '@playwright/test'
-import { backendPort, baseURL, dataDir, stubPort } from './e2e/env'
+import { backendPort, baseURL, dataDir, pythonExecutable, stubPort } from './e2e/env'
 
 const childEnv: Record<string, string> = {
   PATH: process.env.PATH ?? '/usr/bin:/bin',
@@ -19,7 +19,7 @@ export default defineConfig({
   reporter: [['list'], ['html', { open: 'never', outputFolder: 'e2e/.report' }]],
   use: {
     baseURL,
-    channel: 'chrome',
+    channel: (process.env.PW_CHANNEL as 'chrome' | 'chromium' | 'webkit' | 'firefox' | undefined) ?? 'chrome',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     video: 'off',
@@ -27,13 +27,13 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: `../.venv/bin/python ../backend/tests/ollama_stub.py --port ${stubPort} --delay 0.03`,
+      command: `${pythonExecutable} ../backend/tests/ollama_stub.py --port ${stubPort} --delay 0.03`,
       url: `http://127.0.0.1:${stubPort}/api/tags`,
       reuseExistingServer: false,
       timeout: 30_000,
     },
     {
-      command: `../.venv/bin/python -m uvicorn app.main:app --app-dir ../backend --host 127.0.0.1 --port ${backendPort}`,
+      command: `${pythonExecutable} -m uvicorn app.main:app --app-dir ../backend --host 127.0.0.1 --port ${backendPort}`,
       url: `${baseURL}/api/health`,
       reuseExistingServer: false,
       timeout: 60_000,

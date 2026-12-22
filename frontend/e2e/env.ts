@@ -11,3 +11,4 @@ export const dataDir = process.env.LEARNER_E2E_DIR ?? path.resolve(process.cwd()
 if (!process.env.LEARNER_E2E_DIR) process.env.LEARNER_E2E_DIR = dataDir
 export const baseURL = `http://127.0.0.1:${backendPort}`
 export const stubURL = `http://127.0.0.1:${stubPort}`
+export const pythonExecutable = process.env.LEARNER_PYTHON ?? '../.venv/bin/python'

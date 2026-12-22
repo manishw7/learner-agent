@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { dataDir, secondPort, stubPort } from './env'
+import { dataDir, pythonExecutable, secondPort, stubPort } from './env'
 import { createProject } from './helpers'
 import { expect, test } from './fixtures'
 
@@ -8,7 +8,7 @@ test('a second application process reads the same persisted data', async ({ page
   const project = await createProject(request, 'Restart persistence')
 
   const child = spawn(
-    '../.venv/bin/python',
+    pythonExecutable,
     ['-m', 'uvicorn', 'app.main:app', '--app-dir', '../backend', '--host', '127.0.0.1', '--port', String(secondPort)],
     {
       cwd: process.cwd(),
