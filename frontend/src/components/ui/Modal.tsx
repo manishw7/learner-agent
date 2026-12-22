@@ -1,8 +1,11 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { Button } from './Button'
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 export function Modal({
   open,
@@ -21,6 +24,8 @@ export function Modal({
   footer?: ReactNode
   size?: 'sm' | 'md' | 'lg' | 'xl'
 }) {
+  const dialogRef = useRef<HTMLDivElement>(null)
+
   useEffect(() => {
     if (!open) return
     const onKey = (event: KeyboardEvent) => {
@@ -35,15 +40,48 @@ export function Modal({
     }
   }, [open, onClose])
 
+  // Focus moves into the dialog, Tab is trapped, and focus returns on close.
+  useEffect(() => {
+    if (!open) return
+    const node = dialogRef.current
+    const previous = document.activeElement as HTMLElement | null
+    node?.focus()
+    const items = () => node
+      ? Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((element) => element.offsetParent !== null)
+      : []
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return
+      const focusable = items()
+      if (!focusable.length) return
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      const active = document.activeElement
+      if (event.shiftKey && (active === first || active === node)) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    node?.addEventListener('keydown', onKey)
+    return () => {
+      node?.removeEventListener('keydown', onKey)
+      previous?.focus?.()
+    }
+  }, [open])
+
   if (!open) return null
   const widths = { sm: 'max-w-md', md: 'max-w-xl', lg: 'max-w-3xl', xl: 'max-w-5xl' }
   return createPortal(
     <div className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-black/55 p-4 pt-[8vh] backdrop-blur-[3px]" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={typeof title === 'string' ? title : 'Dialog'}
-        className={cn('w-full animate-slide-up rounded-2xl border border-border bg-surface shadow-lift', widths[size])}
+        className={cn('w-full animate-slide-up rounded-2xl border border-border bg-surface shadow-lift outline-none', widths[size])}
       >
         <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
           <div>

@@ -40,6 +40,22 @@ test('no external network requests are made', async ({ page }) => {
   expect(external, 'requests must stay on the local origin').toEqual([])
 })
 
+test('dialogs trap focus and restore it on close', async ({ page }) => {
+  await page.goto('/projects')
+  const trigger = page.getByRole('button', { name: 'New project' }).first()
+  await trigger.click()
+  const dialog = page.getByRole('dialog', { name: 'New learning project' })
+  await expect(dialog).toBeVisible()
+  for (let index = 0; index < 14; index += 1) {
+    await page.keyboard.press('Tab')
+    const inside = await dialog.evaluate((node) => node.contains(document.activeElement))
+    expect(inside, `focus escaped after ${index + 1} tabs`).toBe(true)
+  }
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(trigger).toBeFocused()
+})
+
 test.describe('responsive layout', () => {
   test.use({ viewport: { width: 390, height: 844 } })
 
