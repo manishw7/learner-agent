@@ -212,4 +212,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Do not add cloud services, telemetry or 
 
 ## License
 
-**No license has been selected yet.** The project owner must choose one before public release; until then all rights are reserved. (Apache-2.0 or MIT are common choices for a project like this.)
+MIT License © 2026 Manish Wagle. See [LICENSE](LICENSE).
+
+Third-party libraries and models keep their own licenses; see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Model weights are not
+distributed with this repository - they are downloaded separately through
+Ollama, and EmbeddingGemma is governed by the Gemma Terms of Use, not MIT.

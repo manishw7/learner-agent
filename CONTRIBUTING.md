@@ -55,5 +55,6 @@ execution. Report vulnerabilities privately, not in a public issue.
 
 ## License
 
-No license has been selected yet. Contributions will be accepted under the
-license the project owner chooses.
+The project is MIT-licensed (see `LICENSE`). By contributing you agree that
+your contribution is provided under the same MIT License. Third-party
+materials and model weights keep their own terms (`THIRD_PARTY_NOTICES.md`).
