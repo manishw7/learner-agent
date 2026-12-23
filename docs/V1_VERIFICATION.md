@@ -37,7 +37,7 @@ Date: 2026-12-22 · Branch `main` · Verified version **1.0.0**
 
 ## Coverage of the V1 checklist
 
-See `docs/V1_AUDIT.md`. The only unchecked item is **LICENSE**: no license has been chosen by the project owner, so no license file was added. Everything else is verified.
+See `docs/V1_AUDIT.md`. Every checklist item is verified. The project owner selected the **MIT License** after the audit, and `LICENSE` plus `THIRD_PARTY_NOTICES.md` were added.
 
 ## What could not be verified here
 
@@ -48,7 +48,7 @@ See `docs/V1_AUDIT.md`. The only unchecked item is **LICENSE**: no license has b
 
 ## Remaining problems
 
-- LICENSE decision is pending (owner).
+- No blocking repository-readiness problem remains; the MIT license is in place.
 - Large page components (`Ielts.tsx`, `Mastery.tsx`) remain cohesive but large; splitting them is recorded as future maintainability work.
 - Major frontend upgrades (React 19, Tailwind 4, Vite 8, TypeScript 7) are intentionally deferred; the current stack is supported and vulnerability-free.
 - A restore during concurrent requests is not locked out; do restores while idle (documented).

@@ -23,6 +23,7 @@ First stabilized local release.
 - Guided application and IELTS tours, first-run welcome and in-app help guides.
 - Document indexing progress, retry, duplicate detection and portable relative storage.
 - Complete verified backups including uploaded documents, with rotation and confirmed restore.
+- MIT license and third-party notices.
 - CI workflow, Playwright suite and teaching-quality evaluation harness.
 
 ### Changed

@@ -110,4 +110,4 @@ A V1 is **the existing product, finished and trustworthy**, not a new product. I
 - [x] README/setup instructions verified.
 - [x] CI workflow committed (local only; every command it runs was executed locally).
 - [x] Git history clean and each commit verified.
-- [ ] LICENSE pending owner choice (blocking only the public release).
+- [x] LICENSE chosen by the owner after this audit (MIT).
